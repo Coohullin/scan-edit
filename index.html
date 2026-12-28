@@ -1,0 +1,2417 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>scan.edit</title>
+<style>
+  /* Neutral greys around the photo, so nothing in the interface biases how colour is judged.
+     One accent (the mustard of the app icon) marks selection, the album tick and the main button. */
+  :root {
+    --bg: #161616; --chrome: #242424; --line: #333; --text: #e8e8e8; --dim: #9b9b9b; --faint: #686868; --hi: #f2f2f2;
+    --accent: #e2a632; --ctl: rgba(255,255,255,.1); --ctlHover: rgba(255,255,255,.15);
+    --stripW: 168px; --asideW: 280px; --barH: 52px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; }
+  body { display: grid; grid-template-columns: var(--stripW) minmax(0, 1fr) var(--asideW); grid-template-rows: var(--barH) minmax(0, 1fr); height: 100vh; overflow: hidden;
+    -webkit-user-select: none; user-select: none; cursor: default; }
+  body.noStrip { --stripW: 0px; } body.noStrip #strip { display: none; }
+  body.noAside { --asideW: 0px; } body.noAside aside { display: none; }
+  input[type=file] { display: none; }
+  :focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
+  button:focus:not(:focus-visible) { outline: none; }
+
+  /* Buttons, Mac style */
+  button { appearance: none; border: 0; background: var(--ctl); color: var(--text); font: inherit; font-size: 12.5px; height: 24px; padding: 0 10px;
+    border-radius: 6px; cursor: default; white-space: nowrap; box-shadow: inset 0 .5px 0 rgba(255,255,255,.08), 0 .5px 1px rgba(0,0,0,.3); }
+  button:hover { background: var(--ctlHover); }
+  button:active { background: rgba(255,255,255,.22); }
+  button:disabled { opacity: .4; pointer-events: none; }
+  button.primary { background: var(--accent); color: #1c1a17; font-weight: 500; }
+  button.primary:hover { background: #ebb447; }
+  button.on { background: rgba(255,255,255,.24); }
+  .ib { width: 32px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; box-shadow: none; color: #bcbcbc; border-radius: 6px; position: relative; }
+  .ib:hover { background: rgba(255,255,255,.08); color: var(--text); }
+  .ib.on { color: var(--accent); background: rgba(255,255,255,.08); }
+  .ib svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+  .ib.sm { width: 24px; height: 22px; } .ib.sm svg { width: 15px; height: 15px; }
+  .pill { height: 22px; padding: 0 8px; background: transparent; box-shadow: none; color: var(--dim); font-size: 12px; font-weight: 500; }
+  .pill:hover { background: rgba(255,255,255,.08); color: var(--text); }
+  .pill::after { content: ""; display: inline-block; width: 5px; height: 5px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg) translate(-2px, -1px); margin-left: 7px; opacity: .8; }
+  .seg { display: inline-flex; background: rgba(255,255,255,.07); border-radius: 7px; padding: 2px; gap: 2px; }
+  .seg button { height: 20px; background: transparent; box-shadow: none; color: var(--dim); padding: 0 9px; border-radius: 5px; font-size: 12px; }
+  .seg button.on { background: #5b5b5b; color: #fff; box-shadow: 0 .5px 1px rgba(0,0,0,.4); }
+  .seg button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; vertical-align: -3px; }
+  select { appearance: none; -webkit-appearance: none; height: 24px; border: 0; border-radius: 6px; background: var(--ctl) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='12'%3E%3Cpath d='M1 4.5 4 1.5 7 4.5M1 7.5 4 10.5 7 7.5' fill='none' stroke='%23bbb' stroke-width='1.3'/%3E%3C/svg%3E") no-repeat right 8px center;
+    color: var(--text); font: inherit; font-size: 12.5px; padding: 0 26px 0 9px; box-shadow: inset 0 .5px 0 rgba(255,255,255,.08), 0 .5px 1px rgba(0,0,0,.3); }
+  kbd { font: 11.5px -apple-system, sans-serif; color: var(--dim); }
+
+  /* Toolbar, inside the window's title bar */
+  header { grid-column: 1 / -1; position: relative; display: flex; align-items: center; gap: 4px; padding: 0 10px 0 86px; background: var(--chrome);
+    border-bottom: 1px solid #0c0c0c; box-shadow: inset 0 -1px 0 rgba(255,255,255,.04); z-index: 5; }
+  body.fs header { padding-left: 12px; }
+  header .tools { margin-left: auto; display: flex; gap: 2px; align-items: center; }
+  header .gap { width: 10px; }
+  #title { position: absolute; left: 50%; top: 0; bottom: 0; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; justify-content: center;
+    pointer-events: none; max-width: 40%; }
+  #tName { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  #tSub { font-size: 11px; color: var(--dim); white-space: nowrap; }
+  #btnExport .ring { position: absolute; inset: 2px; border-radius: 50%; pointer-events: none; display: none;
+    background: conic-gradient(var(--accent) calc(var(--p, 0) * 1turn), rgba(255,255,255,.12) 0); -webkit-mask: radial-gradient(circle, transparent 10px, #000 10.5px, #000 12px, transparent 12.5px); }
+  #btnExport.busy .ring { display: block; } #btnExport.busy svg { opacity: .35; }
+
+  /* Filmstrip */
+  #strip { display: flex; flex-direction: column; min-height: 0; background: var(--chrome); border-right: 1px solid #0c0c0c; }
+  #stripBar { display: flex; align-items: center; padding: 6px 6px 4px; }
+  #thumbs { flex: 1; overflow-y: auto; padding: 4px 10px 10px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+  #stripFoot { padding: 6px 12px 8px; font-size: 11px; color: var(--faint); border-top: 1px solid rgba(255,255,255,.04); min-height: 28px; }
+  .thumb { position: relative; flex: none; border-radius: 4px; background: #111; outline: 2px solid transparent; outline-offset: 2px; }
+  .thumb img { display: block; width: 100%; height: auto; border-radius: 3px; }
+  .thumb img:not([src]) { aspect-ratio: 3 / 2; visibility: hidden; }
+  .thumb.sel { outline-color: var(--accent); }
+  .thumb.hide { display: none; }
+  .thumb .nm { position: absolute; left: 0; right: 0; bottom: 0; padding: 10px 6px 3px; font-size: 10.5px; color: #fff; border-radius: 0 0 3px 3px;
+    background: linear-gradient(transparent, rgba(0,0,0,.55)); opacity: 0; transition: opacity .12s; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .thumb:hover .nm { opacity: 1; }
+  .thumb .done { position: absolute; right: 5px; top: 4px; width: 14px; height: 14px; display: none; }
+  .thumb .done.on { display: block; }
+  .thumb .done svg { width: 14px; height: 14px; fill: none; stroke: #fff; stroke-width: 1.6; filter: drop-shadow(0 0 2px rgba(0,0,0,.9)); opacity: .8; }
+  .thumb .stars { position: absolute; left: 5px; top: 3px; font-size: 10px; color: #fff; text-shadow: 0 0 3px #000, 0 0 2px #000; letter-spacing: 1px; }
+  .thumb .pick { position: absolute; right: 5px; bottom: 5px; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid rgba(255,255,255,.8);
+    background: rgba(0,0,0,.3); opacity: 0; transition: opacity .1s; display: flex; align-items: center; justify-content: center; }
+  .thumb .pick svg { width: 10px; height: 10px; fill: none; stroke: transparent; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .thumb:hover .pick { opacity: 1; }
+  .thumb .pick.on { opacity: 1; background: var(--accent); border-color: var(--accent); box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
+  .thumb .pick.on svg { stroke: #1c1a17; }
+  body.dragover #view { outline: 2px dashed var(--dim); outline-offset: -12px; }
+
+  /* The photo */
+  #view { position: relative; overflow: hidden; background: var(--bg); min-height: 0; touch-action: none; }
+  #viewCanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #view.pannable #viewCanvas { cursor: grab; }
+  #view.panning #viewCanvas { cursor: grabbing; }
+  #empty { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; color: var(--dim); text-align: center; }
+  #empty .mark { font-size: 34px; font-weight: 600; letter-spacing: -.02em; color: var(--text); }
+  #empty .mark span { color: var(--accent); }
+  #empty p { margin: 0; font-size: 12.5px; display: flex; align-items: center; }
+  #empty button { height: 28px; padding: 0 16px; font-size: 13px; }
+  .float { background: rgba(34,34,34,.9); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+    border: .5px solid rgba(255,255,255,.12); border-radius: 10px; box-shadow: 0 8px 28px rgba(0,0,0,.45); }
+  #badge { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); padding: 3px 10px; font-size: 11px; color: var(--dim); pointer-events: none; display: none; border-radius: 6px; }
+  #busy { position: absolute; right: 14px; top: 12px; width: 16px; height: 16px; border-radius: 50%; border: 2px solid rgba(255,255,255,.15); border-top-color: var(--dim);
+    display: none; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(1turn); } }
+  #zoomBar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 2px; align-items: center; padding: 3px; z-index: 3;
+    opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #zoomBar.show { opacity: 1; pointer-events: auto; }
+  #zoomBar button { height: 22px; padding: 0 8px; font-size: 12px; background: transparent; box-shadow: none; }
+  #zoomBar button:hover { background: rgba(255,255,255,.1); }
+  #zoomPct { min-width: 44px; text-align: center; color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  #toast { position: absolute; left: 50%; bottom: 64px; transform: translate(-50%, 6px); padding: 7px 13px; font-size: 12.5px; color: var(--text); max-width: 70%;
+    text-align: center; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; z-index: 6; }
+  #toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+  /* Floating bars for the tools (crop, dust, neutral) */
+  #hud { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 4; display: none; }
+  .hudbar { display: none; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; white-space: nowrap; }
+  .hudbar.on { display: flex; }
+  .hudtext { color: var(--dim); font-size: 12px; }
+  .hudbar .sep { width: 1px; align-self: stretch; background: rgba(255,255,255,.1); margin: 0 2px; }
+  .hudrow { display: flex; align-items: center; gap: 8px; margin: 0; }
+  .hudrow .top { gap: 8px; font-size: 12px; }
+  .hudrow .top span:last-child { min-width: 38px; }
+  .hudrow input[type=range] { width: 140px; margin: 0; }
+  #cropInfo { color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+  #cropLayer { position: absolute; display: none; cursor: crosshair; touch-action: none; z-index: 2; }
+  #cropClip { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  #cropRect { position: absolute; box-shadow: 0 0 0 9999px rgba(0,0,0,.6); outline: 1px solid rgba(255,255,255,.9); cursor: move; pointer-events: auto;
+    background-image:
+      linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.35) calc(66.66% - .5px), rgba(255,255,255,.35) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+      linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% - .5px), rgba(255,255,255,.35) calc(33.33% + .5px), transparent calc(33.33% + .5px), transparent calc(66.66% - .5px), rgba(255,255,255,.35) calc(66.66% - .5px), rgba(255,255,255,.35) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+  .hd { position: absolute; width: 12px; height: 12px; margin: -6px 0 0 -6px; background: #fff; border: 1px solid #111; border-radius: 2px; }
+  .hd[data-h=nw] { left: 0; top: 0; cursor: nwse-resize; } .hd[data-h=se] { left: 100%; top: 100%; cursor: nwse-resize; }
+  .hd[data-h=ne] { left: 100%; top: 0; cursor: nesw-resize; } .hd[data-h=sw] { left: 0; top: 100%; cursor: nesw-resize; }
+  .hd[data-h=n] { left: 50%; top: 0; cursor: ns-resize; } .hd[data-h=s] { left: 50%; top: 100%; cursor: ns-resize; }
+  .hd[data-h=w] { left: 0; top: 50%; cursor: ew-resize; } .hd[data-h=e] { left: 100%; top: 50%; cursor: ew-resize; }
+  #toolLayer { position: absolute; inset: 0; display: none; z-index: 2; cursor: crosshair; touch-action: none; }
+  #toolSvg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  #splitBar { position: absolute; top: 0; bottom: 0; width: 18px; margin-left: -9px; cursor: ew-resize; display: none; z-index: 3; touch-action: none; }
+  #splitBar i { position: absolute; left: 8.5px; top: 0; bottom: 0; width: 1px; background: rgba(255,255,255,.8); box-shadow: 0 0 2px rgba(0,0,0,.7); }
+  #splitBar b { position: absolute; left: 3px; top: 50%; width: 12px; height: 26px; margin-top: -13px; border-radius: 6px; background: #eee; box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+  #splitBar span { position: absolute; top: 10px; color: rgba(255,255,255,.75); font-size: 10.5px; text-shadow: 0 0 3px #000, 0 0 2px #000; white-space: nowrap; }
+  #splitBar .l { right: 16px; } #splitBar .r { left: 16px; }
+
+  /* Adjustments */
+  aside { background: var(--chrome); border-left: 1px solid #0c0c0c; overflow-y: auto; min-height: 0; padding: 0 0 16px; }
+  #histTop { position: sticky; top: 0; z-index: 2; background: var(--chrome); padding: 12px 14px 10px; border-bottom: 1px solid rgba(255,255,255,.05); }
+  #histTop .box { position: relative; background: #1a1a1a; border-radius: 6px; padding: 5px 5px 2px; }
+  #hist { display: block; width: 100%; height: 74px; }
+  #btnClip { position: absolute; right: 2px; top: 2px; }
+  aside .panel { border-bottom: 1px solid rgba(255,255,255,.05); padding: 0 14px 12px; }
+  aside .panel.collapsed { padding-bottom: 0; }
+  aside .panel > h2 { display: flex; align-items: center; gap: 4px; margin: 0 -4px; padding: 9px 4px 7px; font-size: 12px; font-weight: 600; color: var(--text); }
+  aside .panel .chev { display: inline-flex; width: 12px; justify-content: center; transition: transform .15s; color: var(--faint); }
+  aside .panel .chev svg { width: 9px; height: 9px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+  aside .panel.collapsed .chev { transform: rotate(-90deg); }
+  aside .panel .hx { margin-left: auto; display: flex; align-items: center; gap: 2px; }
+  aside .panel .auto { height: 18px; padding: 0 7px; font-size: 11px; font-weight: 500; color: var(--dim); background: rgba(255,255,255,.07); box-shadow: none; border-radius: 9px; }
+  aside .panel .auto:hover { color: var(--text); background: rgba(255,255,255,.13); }
+  aside .panel .sreset, aside .panel .grip { width: 20px; height: 18px; display: inline-flex; align-items: center; justify-content: center; color: var(--faint);
+    opacity: 0; transition: opacity .12s; border-radius: 4px; }
+  aside .panel > h2:hover .sreset, aside .panel > h2:hover .grip { opacity: 1; }
+  aside .panel .sreset:hover, aside .panel .grip:hover { color: var(--text); background: rgba(255,255,255,.08); }
+  aside .panel .sreset svg, aside .panel .grip svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+  aside .panel .grip { cursor: grab; touch-action: none; }
+  aside .panel.collapsed > .pbody { display: none; }
+  aside .panel.dragging { background: #2c2c2c; box-shadow: 0 6px 20px rgba(0,0,0,.5); border-radius: 8px; position: relative; z-index: 3; }
+  aside .panel.dragging .grip { cursor: grabbing; opacity: 1; }
+  aside .tail { padding: 16px 14px 0; display: flex; justify-content: center; }
+  .row { margin: 8px 0 10px; }
+  .row .top { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; }
+  .row .top span:first-child { display: flex; align-items: center; }
+  .row .top span:last-child { color: var(--faint); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .row.changed .top span:last-child { color: var(--text); }
+  .row .hint { color: var(--faint); font-size: 11px; margin-top: 2px; }
+  #usHint:empty { display: none; }
+  #usHint a { color: var(--accent); cursor: pointer; }
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 16px; margin: 3px 0 0; background: transparent; --track: #4a4a4a; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--track); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #e6e6e6;
+    box-shadow: 0 0 0 .5px rgba(0,0,0,.6), 0 1px 2px rgba(0,0,0,.5); }
+  input[type=range]:active::-webkit-slider-thumb { background: #fff; transform: scale(1.08); }
+  .row[data-k=warmth] input { --track: linear-gradient(90deg, #4c74ab, #4a4a4a 50%, #c58f3a); }
+  .row[data-k=tint] input { --track: linear-gradient(90deg, #4c9258, #4a4a4a 50%, #a5569a); }
+  .row[data-k=saturation] input { --track: linear-gradient(90deg, #5e5e5e, #4a4a4a 50%, #b6603f 76%, #c4a03b); }
+  .row[data-k=sharpen] input { --track: linear-gradient(90deg, #3a3a3a, #4a4a4a 50%, #8a8a8a); }
+  .btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .btns svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.5; vertical-align: -2px; margin-right: 5px; stroke-linecap: round; stroke-linejoin: round; }
+  .note { display: none; }
+  .chips { display: flex; gap: 2px; }
+
+  /* Levels */
+  #lvWrap { background: #1a1a1a; border-radius: 6px; padding: 5px 5px 0; margin-top: 2px; }
+  #lvHist { display: block; width: 100%; height: 56px; }
+  #lvTrack { position: relative; height: 16px; margin: 0 0 2px; touch-action: none; }
+  #lvTrack::before { content: ""; position: absolute; left: 0; right: 0; top: 2px; height: 3px; border-radius: 2px; background: linear-gradient(to right, #000, #fff); }
+  .lv { position: absolute; top: 4px; width: 0; height: 0; margin-left: -6px; border-left: 6px solid transparent; border-right: 6px solid transparent;
+    border-bottom: 10px solid; cursor: ew-resize; filter: drop-shadow(0 0 1px #000); }
+  .lv[data-i="0"] { border-bottom-color: #0a0a0a; filter: drop-shadow(0 0 1px #aaa); }
+  .lv[data-i="1"] { border-bottom-color: #8a8a8a; }
+  .lv[data-i="2"] { border-bottom-color: #fafafa; }
+  .lvbar { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+  #lvVals { display: flex; justify-content: space-between; color: var(--faint); font-size: 11px; font-variant-numeric: tabular-nums; margin-top: 6px; }
+  #curveWrap { background: #1a1a1a; border-radius: 6px; padding: 5px; margin-top: 2px; }
+  #curve { display: block; width: 100%; aspect-ratio: 1 / 0.8; touch-action: none; cursor: crosshair; }
+  #aiNote { color: var(--dim); font-size: 12px; margin-top: 8px; white-space: pre-wrap; -webkit-user-select: text; user-select: text; }
+  #aiNote:empty { display: none; }
+
+  /* Explanations behind a small ? */
+  .qm { font-style: normal; display: inline-flex; align-items: center; justify-content: center; width: 13px; height: 13px; border-radius: 50%; border: 1px solid #4a4a4a;
+    color: var(--faint); font-size: 9px; font-weight: 600; cursor: help; margin-left: 6px; flex: none; }
+  .qm:hover, .qm:focus { color: var(--text); border-color: var(--dim); outline: none; }
+  #tip { position: fixed; z-index: 50; width: max-content; max-width: 260px; color: #b4b4b4; font-size: 11.5px; line-height: 1.5; padding: 8px 10px;
+    pointer-events: none; display: none; border-radius: 8px; }
+  #tip b { color: var(--text); font-weight: 600; }
+
+  /* Sheets */
+  dialog { background: #2a2a2a; color: var(--text); border: .5px solid rgba(255,255,255,.14); border-radius: 12px; padding: 18px 20px 16px; width: 440px;
+    margin: calc(var(--barH) + 14px) auto auto; box-shadow: 0 20px 60px rgba(0,0,0,.6); animation: sheet .18s ease-out; }
+  @keyframes sheet { from { opacity: 0; transform: translateY(-10px); } }
+  dialog::backdrop { background: rgba(0,0,0,.28); }
+  dialog h3 { margin: 0 0 12px; font-size: 13px; font-weight: 600; }
+  dialog p { color: var(--dim); font-size: 11.5px; margin: 8px 0; line-height: 1.5; }
+  dialog .form { display: grid; grid-template-columns: 74px 1fr; gap: 10px 10px; align-items: center; margin: 4px 0 6px; }
+  dialog .form > label { text-align: right; color: var(--dim); font-size: 12.5px; }
+  dialog .form select, dialog .form input[type=password] { width: 100%; }
+  dialog input[type=password] { height: 24px; border-radius: 6px; border: .5px solid rgba(255,255,255,.15); background: #1d1d1d; color: var(--text); font: inherit; padding: 0 8px; -webkit-user-select: text; user-select: text; }
+  dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+  dialog .actions .left { margin-right: auto; }
+  dialog .actions button { min-width: 72px; }
+  #pasteGroups label { display: flex; gap: 8px; align-items: center; margin: 6px 0; font-size: 12.5px; }
+  #pasteGroups input { accent-color: var(--accent); }
+  #keysDialog { width: 560px; }
+  #keys { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 28px; font-size: 12.5px; }
+  #keys div { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,.04); }
+  #keys h4 { grid-column: 1 / -1; margin: 10px 0 2px; font-size: 11px; color: var(--dim); font-weight: 600; }
+  #keys kbd { color: var(--text); opacity: .7; }
+</style>
+</head>
+<body>
+<header>
+  <button class="ib" id="btnStrip" title="Show or hide the filmstrip (⌥⌘S)"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M7.5 3.5v13"/></svg></button>
+  <div id="title"><span id="tName"></span><span id="tSub"></span></div>
+  <div class="tools">
+    <button class="ib" id="btnSplit" title="Before &amp; After (Y)"><svg viewBox="0 0 20 20"><rect x="2.5" y="3.5" width="15" height="13" rx="2.5"/><path d="M10 3.5H5A2.5 2.5 0 0 0 2.5 6v8A2.5 2.5 0 0 0 5 16.5h5z" fill="currentColor" opacity=".35" stroke="none"/><path d="M10 2v16"/></svg></button>
+    <button class="ib" id="btnCrop" title="Crop &amp; Straighten (C)"><svg viewBox="0 0 20 20"><path d="M5.5 2v12.5H18M2 5.5h12.5V18"/></svg></button>
+    <span class="gap"></span>
+    <button class="ib" id="btnExport" title="Export (⌘E)" disabled><svg viewBox="0 0 20 20"><path d="M10 2.5v10M6.8 5.7 10 2.5l3.2 3.2"/><path d="M7 8.5H5.5A1.5 1.5 0 0 0 4 10v6a1.5 1.5 0 0 0 1.5 1.5h9A1.5 1.5 0 0 0 16 16v-6a1.5 1.5 0 0 0-1.5-1.5H13"/></svg><i class="ring"></i></button>
+    <button class="ib" id="btnInspector" title="Show or hide adjustments (⌥⌘I)"><svg viewBox="0 0 20 20"><path d="M3 6.5h8.5M15.5 6.5H17M3 13.5h2.5M9.5 13.5H17"/><circle cx="13.5" cy="6.5" r="2"/><circle cx="7.5" cy="13.5" r="2"/></svg></button>
+  </div>
+  <input id="pickFiles" type="file" accept="image/jpeg,image/png,image/tiff,image/*" multiple><input id="pickFolder" type="file" webkitdirectory>
+</header>
+
+<nav id="strip">
+  <div id="stripBar"><button class="pill" id="btnFilter" title="Show all photos, only rated ones, or only the album">All Photos</button></div>
+  <div id="thumbs"></div>
+  <div id="stripFoot"></div>
+</nav>
+
+<main id="view">
+  <canvas id="viewCanvas"></canvas>
+  <div id="empty">
+    <div class="mark">scan<span>.</span>edit</div>
+    <button class="primary" id="emptyOpen">Open Folder…</button>
+    <p>or drop scans here<i class="qm" tabindex="0" data-tip="Open a whole roll as a folder, or single photos with File ▸ Open (⌘O). Each photo opens untouched: nothing changes until you move a slider, and Auto, the sharpening measurement and Claude's suggestions only run when you ask. ⌘Z undoes anything. All editing happens on this Mac, and your original scans are never changed.">?</i></p>
+  </div>
+  <div id="cropLayer"><div id="cropClip"><div id="cropRect">
+    <i class="hd" data-h="nw"></i><i class="hd" data-h="n"></i><i class="hd" data-h="ne"></i><i class="hd" data-h="e"></i>
+    <i class="hd" data-h="se"></i><i class="hd" data-h="s"></i><i class="hd" data-h="sw"></i><i class="hd" data-h="w"></i>
+  </div></div></div>
+  <div id="toolLayer"><svg id="toolSvg"></svg></div>
+  <div id="splitBar"><i></i><b></b><span class="l">Before</span><span class="r">After</span></div>
+  <div id="badge" class="float">Original</div>
+  <div id="busy"></div>
+  <div id="zoomBar" class="float">
+    <button id="zOut" title="Zoom out (⌘−)">−</button>
+    <span id="zoomPct">100%</span>
+    <button id="zIn" title="Zoom in (⌘+)">+</button>
+    <button id="zFit" title="Zoom to fit (⌘0)">Fit</button>
+    <button id="z100" title="Actual size (Z)">1:1</button>
+  </div>
+  <div id="hud">
+    <div class="hudbar float" id="hudCrop">
+      <button class="ib" id="rotL" title="Rotate left (⌘R)"><svg viewBox="0 0 20 20"><rect x="3.5" y="9" width="9" height="8.5" rx="1.5"/><path d="M8.5 5.5h3a5 5 0 0 1 5 5v1.5"/><path d="M10.5 3.5l-2 2 2 2"/></svg></button><button class="ib" id="rotR" title="Rotate right (⌥⌘R)"><svg viewBox="0 0 20 20" style="transform:scaleX(-1)"><rect x="3.5" y="9" width="9" height="8.5" rx="1.5"/><path d="M8.5 5.5h3a5 5 0 0 1 5 5v1.5"/><path d="M10.5 3.5l-2 2 2 2"/></svg></button>
+      <span class="sep"></span>
+      <button class="pill" id="ratioBtn" title="Aspect ratio">Original</button>
+      <div class="seg"><button id="btnLand" title="Landscape"><svg viewBox="0 0 20 20"><rect x="2.5" y="5.5" width="15" height="9" rx="1.5"/></svg></button><button id="btnPort" title="Portrait"><svg viewBox="0 0 20 20"><rect x="5.5" y="2.5" width="9" height="15" rx="1.5"/></svg></button></div>
+      <div class="row hudrow" data-k="angle"><div class="top"><span>Straighten</span><span></span></div><input type="range" min="-10" max="10" step="0.1"></div>
+      <span id="cropInfo"></span>
+      <button id="btnCropReset" title="Back to the full frame, not turned">Reset</button>
+      <span class="sep"></span>
+      <button id="cropCancel">Cancel</button><button class="primary" id="cropDone">Done</button>
+    </div>
+    <div class="hudbar float" id="hudSpot">
+      <span class="hudtext">Click specks to remove them</span>
+      <div class="row hudrow" id="spotRow"><div class="top"><span>Size</span><span id="spotSizeLab"></span></div><input id="spotSize" type="range" min="3" max="80" step="1" value="14"></div>
+      <i class="qm" tabindex="0" data-tip="Each speck is filled in from a nearby patch that matches its surroundings. Click a circle again to undo that one spot. <b>[</b> and <b>]</b> change the size. Zoom in (Z) for small specks.">?</i>
+      <button id="btnSpotsClear">Clear All</button>
+      <span class="sep"></span>
+      <button class="primary" id="spotDone">Done</button>
+    </div>
+    <div class="hudbar float" id="hudWB">
+      <span class="hudtext">Click something that should be grey or white</span>
+      <i class="qm" tabindex="0" data-tip="Warmth and Tint are set so that spot comes out neutral. A white shirt, a grey wall or a cloud works well; skin, wood and foliage don't.">?</i>
+      <button id="wbCancel">Cancel</button>
+    </div>
+  </div>
+  <div id="toast" class="float"></div>
+</main>
+
+<aside>
+  <div id="histTop"><div class="box"><canvas id="hist"></canvas>
+    <button class="ib sm" id="btnClip" title="Show clipping (J): pure white in red, pure black in blue"><svg viewBox="0 0 20 20"><path d="M10 3 18 17H2z"/><path d="M10 8.5v3.5M10 14.6v.1"/></svg></button></div></div>
+
+  <h2 data-reset="light" data-auto="light">Light</h2>
+  <div class="row" data-k="exposure"><div class="top"><span>Exposure</span><span></span></div><input type="range" min="-150" max="150" step="1"></div>
+  <div class="row" data-k="contrast"><div class="top"><span>Contrast</span><span></span></div><input type="range" min="-100" max="100" step="1"></div>
+  <div class="row" data-k="highlights"><div class="top"><span>Highlights</span><span></span></div><input type="range" min="-100" max="100" step="1"><div class="hint">Left brings back skies and white dresses.</div></div>
+  <div class="row" data-k="shadows"><div class="top"><span>Shadows</span><span></span></div><input type="range" min="-100" max="100" step="1"><div class="hint">Right opens up dark suits and faces in shade.</div></div>
+  <div class="row" data-k="fade"><div class="top"><span>Fade</span><span></span></div><input type="range" min="0" max="100" step="1"><div class="hint">Lifts the blacks for a soft, matte print look.</div></div>
+  <div class="row" data-k="autoLight"><div class="top"><span>Auto light</span><span></span></div><input type="range" min="0" max="100" step="1"><div class="hint">How much of the automatic brightness fix to use, from the scan as it is (0) to fully corrected (100).</div></div>
+  <p class="note"><b>Auto</b> works out black, white and midtone levels for this photo and applies all of the brightness part. Turn <b>Auto light</b> down to meet the original part way. Photo ▸ Auto Balance (⇧⌘A) does light and colour together. Double-click a slider, or click its number, to reset it.</p>
+
+  <h2 data-reset="colour" data-auto="colour">Colour</h2>
+  <div class="row" data-k="warmth"><div class="top"><span>Warmth</span><span></span></div><input type="range" min="-100" max="100" step="1"></div>
+  <div class="row" data-k="tint"><div class="top"><span>Tint</span><span></span></div><input type="range" min="-100" max="100" step="1"></div>
+  <div class="row" data-k="saturation"><div class="top"><span>Saturation</span><span></span></div><input type="range" min="-100" max="100" step="1"></div>
+  <div class="row" data-k="autoColour"><div class="top"><span>Auto colour</span><span></span></div><input type="range" min="0" max="100" step="1"><div class="hint">How much of the automatic colour balance to use, from the film's own colour (0) to neutral (100).</div></div>
+  <div class="btns"><button id="btnWB" title="Pick neutral grey (W)"><svg viewBox="0 0 20 20"><path d="M14 3.2a1.9 1.9 0 0 1 2.8 2.8L15 7.8l.8.8-1.4 1.4-4.6-4.6L11.2 4l.8.8z"/><path d="M10.5 6.8 4 13.3V16h2.7l6.5-6.5"/></svg>Pick Neutral Grey</button></div>
+  <p class="note"><b>Auto</b> balances the colour channels separately, so shadows and highlights come out neutral; strongly coloured light (a sunset, a lamp) is only partly neutralised. Turn <b>Auto colour</b> down to keep more of the film's character. <b>Pick Neutral Grey</b> sets Warmth and Tint from something on the photo that should be grey.</p>
+
+  <h2 data-reset="levels">Levels</h2>
+  <div id="lvWrap">
+    <canvas id="lvHist"></canvas>
+    <div id="lvTrack"><i class="lv" data-i="0" title="Black point"></i><i class="lv" data-i="1" title="Midtones"></i><i class="lv" data-i="2" title="White point"></i></div>
+  </div>
+  <div class="lvbar"><div class="seg chips" id="lvChans"><button data-c="rgb" class="on">RGB</button><button data-c="r">R</button><button data-c="g">G</button><button data-c="b">B</button></div></div>
+  <div id="lvVals"></div>
+  <p class="note">Drag the black, midtone and white points. R, G and B set each colour on its own, the precise way to fix a colour cast. Double-click a point to reset it. Levels apply after Auto.</p>
+
+  <h2 data-reset="curves">Curves</h2>
+  <div id="curveWrap"><canvas id="curve"></canvas></div>
+  <div class="lvbar"><div class="seg chips" id="cvChans"><button data-c="rgb" class="on">RGB</button><button data-c="r">R</button><button data-c="g">G</button><button data-c="b">B</button></div></div>
+  <p class="note">Click the line to add a point and drag it. Drag a point off the side or double-click it to remove it. R, G and B bend one colour, for example a little blue out of the shadows. Curves apply after Levels.</p>
+
+  <h2 data-reset="cleanup">Clean-up</h2>
+  <div class="row" data-k="sharpen"><div class="top"><span>Sharpen</span><span></span></div>
+    <input type="range" min="-100" max="100" step="1"><div class="hint">Right sharpens fine detail. Left takes a scanner's crunchy sharpening back out of the grain while real detail stays crisp. Judge it at actual size (Z). <span id="usHint"></span></div></div>
+  <div class="row" data-k="clean"><div class="top"><span>Noise</span><span></span></div>
+    <input type="range" min="0" max="100" step="1"><div class="hint">Smooths blotchy colour speckle and JPEG block edges. Colour only, so grain and detail stay sharp. Easiest to see in skin, sky and shadows at actual size.</div></div>
+  <div class="btns"><button id="btnSpots" title="Remove dust spots (D)"><svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="6.5" stroke-dasharray="2.5 2.2"/><circle cx="10" cy="10" r="1.6" fill="currentColor"/></svg>Remove Dust Spots</button></div>
+
+  <h2>Assistant</h2>
+  <div class="btns" style="margin-top:2px">
+    <button id="btnAI" title="Claude looks at a small preview of this photo and suggests slider settings">✦ Suggest Edits</button>
+    <button id="btnAICancel" style="display:none">Cancel</button>
+    <button id="btnAIUndo" disabled>Undo</button>
+  </div>
+  <div id="aiNote"></div>
+  <p class="note">Claude looks at a small preview of the photo and suggests values for these sliders. It never edits the pixels itself, and ⌘Z or Undo takes a suggestion back. Choose how it connects in scan.edit ▸ Settings (⌘,).</p>
+
+  <div class="tail"><button id="btnReset" title="Clears every adjustment on this photo (⌘Z undoes it)">Revert to Original</button></div>
+</aside>
+
+<div id="tip" class="float"></div>
+
+<dialog id="exportDialog">
+  <h3>Export</h3>
+  <div class="form">
+    <label>Photos</label><div class="seg" id="exWhat"><button data-v="this">This Photo</button><button data-v="shown">All Shown</button><button data-v="album">Album</button></div>
+    <label>Size</label><select id="exSize"><option value="0">Full size</option><option value="3000">Large · 3000 px long edge</option><option value="2048">Sharing · 2048 px long edge</option></select>
+    <label>Save to</label><select id="exDest"><option value="Edited">“Edited” folder beside the scans</option><option value="Album">“Album” folder beside the scans</option><option value="choose">Choose a folder…</option></select>
+  </div>
+  <p id="exInfo"></p>
+  <div class="actions"><button id="exCancel">Cancel</button><button class="primary" id="exGo" autofocus>Export</button></div>
+</dialog>
+
+<dialog id="pasteDialog">
+  <h3>Paste Settings</h3>
+  <p id="pasteFrom"></p>
+  <div id="pasteGroups"></div>
+  <div class="actions"><button class="left" id="pasteCancel">Cancel</button><button id="pasteShown">Paste to All Shown</button><button class="primary" id="pasteThis" autofocus>Paste to This Photo</button></div>
+</dialog>
+
+<dialog id="keysDialog">
+  <h3>Keyboard Shortcuts</h3>
+  <div id="keys">
+    <h4>Photos</h4>
+    <div>Next / previous photo<kbd>→ ←</kbd></div><div>Hold to see the original<kbd>Space</kbd></div>
+    <div>Add to / remove from album<kbd>P</kbd></div><div>Star rating<kbd>0 – 5</kbd></div>
+    <h4>View</h4>
+    <div>Before &amp; After<kbd>Y</kbd></div><div>Show clipping<kbd>J</kbd></div>
+    <div>Actual size / fit<kbd>Z</kbd></div><div>Zoom in / out<kbd>⌘+ ⌘−</kbd></div>
+    <div>Zoom to fit<kbd>⌘0</kbd></div><div>Move around<kbd>drag or scroll</kbd></div>
+    <div>Filmstrip<kbd>⌥⌘S</kbd></div><div>Adjustments<kbd>⌥⌘I</kbd></div>
+    <h4>Tools</h4>
+    <div>Crop &amp; straighten<kbd>C</kbd></div><div>Rotate left / right<kbd>⌘R ⌥⌘R</kbd></div><div>Done / cancel<kbd>↩ Esc</kbd></div>
+    <div>Pick neutral grey<kbd>W</kbd></div><div>Remove dust spots<kbd>D</kbd></div>
+    <div>Spot size<kbd>[ ]</kbd></div><div>Auto balance<kbd>⇧⌘A</kbd></div>
+    <h4>Editing</h4>
+    <div>Undo / redo<kbd>⌘Z ⇧⌘Z</kbd></div><div>Reset a slider<kbd>double-click</kbd></div>
+    <div>Copy / paste settings<kbd>⇧⌘C ⇧⌘V</kbd></div><div>Export<kbd>⌘E</kbd></div>
+    <div>Open folder<kbd>⇧⌘O</kbd></div><div>Settings<kbd>⌘,</kbd></div>
+  </div>
+  <p>Click a section's title to fold it; ⌥-click to fold all the others. Hover a title and drag its handle to move the section. Right-click a thumbnail for more.</p>
+  <div class="actions"><button class="primary" id="keysClose" autofocus>Done</button></div>
+</dialog>
+
+<dialog id="aiDialog">
+  <h3>Settings</h3>
+  <div class="form">
+    <label>Assistant</label><select id="aiMode">
+      <option value="code">Claude Code, with your Claude account</option>
+      <option value="api">Anthropic API key, pay per photo</option>
+    </select>
+  </div>
+  <div id="aiCodeInfo">
+  <p>Each request saves a small preview of the photo (about 1000 px), its settings and histogram in <b class="linkDir">Documents/scan.edit/claude-link</b>. If the <code>claude</code> command in Terminal is signed in, it answers by itself in about half a minute. If not, open Claude Code in the Claude app and say <b class="linkAsk">"Answer the scan.edit request in ~/Documents/scan.edit/claude-link"</b>, and the suggestion appears when it's done.</p>
+  <p>To make it automatic, run <code>claude</code> once in Terminal and sign in with your Claude account (type <code>/login</code> if it asks). That uses your Claude plan, not an API key.</p>
+  </div>
+  <div id="aiApiInfo">
+  <div class="form">
+    <label>API key</label><input type="password" id="aiKey" placeholder="sk-ant-…" autocomplete="off">
+    <label>Model</label><select id="aiModel">
+      <option value="claude-opus-5-5">Claude Opus 5.5 (most careful, about 3–4p a photo)</option>
+      <option value="claude-sonnet-5-5">Claude Sonnet 5.5 (about 1–2p a photo)</option>
+      <option value="claude-haiku-5-5">Claude Haiku 5.5 (cheapest, well under 1p)</option>
+    </select>
+  </div>
+  <p>Suggest Edits sends a small preview (about 1000 px) of the photo you're looking at to Anthropic's Claude, which suggests settings for the sliders. Nothing else is sent, and only when you press the button. It uses your own API key and costs a little per photo.</p>
+  <p id="aiKeyState"></p>
+  </div>
+  <div class="actions"><button class="left" id="aiForget">Remove Key</button><button id="aiClose">Cancel</button><button class="primary" id="aiSave">Save</button></div>
+</dialog>
+
+<script id="worker-src" type="text/js-worker">
+"use strict";
+// ---------- Measuring the scanner's sharpening ----------
+// In smooth areas (sky, walls, skin) the only texture is film grain. Scanner sharpening makes that
+// grain crunchier: more energy at the finest scale (2-5 px) compared with slightly coarser texture
+// (8-10 px). We measure that ratio from many short strips and pick the de-sharpening that brings it
+// to one natural target level, so every frame ends up with the same, film-like crispness.
+// Returns a slider value 0..100, or null if the photo has too few smooth areas to measure.
+function fft64(re, im) {
+  const N = 64;
+  for (let i = 1, j = 0; i < N; i++) { let bit = N >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } }
+  for (let len = 2; len <= N; len <<= 1) {
+    const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+    for (let i = 0; i < N; i += len) {
+      let cr = 1, ci = 0;
+      for (let j = 0; j < len / 2; j++) {
+        const ar = re[i + j], ai = im[i + j], br = re[i + j + len / 2] * cr - im[i + j + len / 2] * ci, bi = re[i + j + len / 2] * ci + im[i + j + len / 2] * cr;
+        re[i + j] = ar + br; im[i + j] = ai + bi; re[i + j + len / 2] = ar - br; im[i + j + len / 2] = ai - bi;
+        const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+      }
+    }
+  }
+}
+function measureSpectrum(src, w, h) {
+  const N = 64, P = new Float64Array(N / 2 + 1), re = new Float64Array(N), im = new Float64Array(N), seg = new Float64Array(N);
+  const hann = new Float64Array(N); for (let i = 0; i < N; i++) hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
+  let count = 0;
+  const take = get => {
+    let mn = 9, mx = -9, mean = 0;
+    for (let i = 0; i < N; i++) { const v = get(i); seg[i] = v; mean += v; if (v < mn) mn = v; if (v > mx) mx = v; }
+    mean /= N;
+    if (mean < 0.06 || mean > 0.94 || mx - mn > 0.07 || mx > 0.985 || mn < 0.015) return; // smooth areas only, no clipping
+    // remove the straight-line trend so gentle gradients don't leak into the spectrum
+    let sx = 0, sxy = 0; for (let i = 0; i < N; i++) { const x = i - (N - 1) / 2; sx += x * x; sxy += x * (seg[i] - mean); }
+    const slope = sxy / sx;
+    for (let i = 0; i < N; i++) { re[i] = (seg[i] - mean - slope * (i - (N - 1) / 2)) * hann[i]; im[i] = 0; }
+    fft64(re, im);
+    for (let b = 0; b <= N / 2; b++) P[b] += re[b] * re[b] + im[b] * im[b];
+    count++;
+  };
+  const Yat = i => { const o = i * 4; return (0.299 * src[o] + 0.587 * src[o + 1] + 0.114 * src[o + 2]) / 255; };
+  for (let y = 3; y < h; y += 6) for (let x = 0; x + N <= w; x += N) take(i => Yat(y * w + x + i));
+  for (let x = 3; x < w; x += 6) for (let y = 0; y + N <= h; y += N) take(i => Yat((y + i) * w + x));
+  return { P, count };
+}
+const CRISP_TARGET = 0.281; // fine/coarse grain ratio of a natural-looking result (calibrated on Analogue Films scans)
+// a is the de-sharpening strength: the app's filter has the response 1 / (1 + a(1 - G)), G a 0.7 px Gaussian.
+function crispness(P, a) {
+  const N = 64, SIG = 0.7;
+  const H2 = b => { const f = b / N, h = 1 / (1 + a * (1 - Math.exp(-2 * Math.PI * Math.PI * SIG * SIG * f * f))); return h * h; };
+  let ref = 0, fine = 0;
+  for (let b = 6; b <= 8; b++) ref += P[b] * H2(b);
+  for (let b = 12; b <= 20; b++) fine += P[b] * H2(b);
+  return (fine / 9) / (ref / 3);
+}
+function estimateSharpening(src, w, h, debug) {
+  const { P, count } = measureSpectrum(src, w, h);
+  if (debug) debug(count + " strips, crispness " + crispness(P, 0).toFixed(3));
+  if (count < 400) return null;
+  const AMAX = 2.2, CAP = 85;   // AMAX: slider 100 (matches DS_AMAX in the renderer)
+  if (crispness(P, 0) <= CRISP_TARGET) return 0;
+  for (let u = 1; u <= CAP; u++) if (crispness(P, AMAX * u / 100) <= CRISP_TARGET) return u;
+  return CAP;
+}
+
+self.onmessage = (e) => {
+  const m = e.data, job = m.job;
+  try {
+    if (m.type === "measure") postMessage({ type: "measured", job, unsharpen: estimateSharpening(new Uint8ClampedArray(m.buf), m.w, m.h) });
+  } catch (err) { postMessage({ type: "error", job, message: String(err && err.message || err) }); }
+};
+</script>
+
+<script>
+"use strict";
+const LV_ID = () => ({ rgb: [0, 0.5, 1], r: [0, 0.5, 1], g: [0, 0.5, 1], b: [0, 0.5, 1] });
+const CV_ID = () => ({ rgb: [[0, 0], [1, 1]], r: [[0, 0], [1, 1]], g: [[0, 0], [1, 1]], b: [[0, 0], [1, 1]] });
+// A smooth curve through the points that never overshoots between them (monotone cubic), sampled n times from 0 to 1.
+function curveSamples(pts, n) {
+  const P = [...pts].sort((a, b) => a[0] - b[0]), k = P.length, out = new Float32Array(n);
+  const dx = [], m = [], t = new Array(k).fill(0);
+  for (let i = 0; i < k - 1; i++) { dx[i] = Math.max(1e-6, P[i + 1][0] - P[i][0]); m[i] = (P[i + 1][1] - P[i][1]) / dx[i]; }
+  if (k > 1) { t[0] = m[0]; t[k - 1] = m[k - 2]; }
+  for (let i = 1; i < k - 1; i++) t[i] = m[i - 1] * m[i] <= 0 ? 0 : 3 * (dx[i - 1] + dx[i]) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]);
+  for (let j = 0, i = 0; j < n; j++) {
+    const x = j / (n - 1);
+    if (k === 1 || x <= P[0][0]) { out[j] = P[0][1]; continue; }
+    if (x >= P[k - 1][0]) { out[j] = P[k - 1][1]; continue; }
+    while (i < k - 2 && x > P[i + 1][0]) i++;
+    const h = dx[i], u = (x - P[i][0]) / h, u2 = u * u, u3 = u2 * u;
+    out[j] = (2 * u3 - 3 * u2 + 1) * P[i][1] + (u3 - 2 * u2 + u) * h * t[i] + (-2 * u3 + 3 * u2) * P[i + 1][1] + (u3 - u2) * h * t[i + 1];
+  }
+  for (let j = 0; j < n; j++) out[j] = clamp(out[j], 0, 1);
+  return out;
+}
+// Per channel the colour curve comes first, then the RGB curve (like Levels).
+function curveLuts(C, n) {
+  const all = curveSamples(C.rgb, 4096), at = x => all[Math.round(clamp(x, 0, 1) * 4095)];
+  return ["r", "g", "b"].map(k => { const c = curveSamples(C[k], n); return c.map(at); });
+}
+// sharpen -100..100: right sharpens, left undoes the scanner's sharpening (stored as "unsharpen" 0-100 before v11).
+// Every photo starts untouched. Automatic balance and the measured de-sharpening only apply when you ask.
+const DEFAULTS = { exposure: 0, contrast: 0, highlights: 0, shadows: 0, warmth: 0, tint: 0, saturation: 0, fade: 0, sharpen: 0, clean: 0,
+  autoLv: null, autoLight: 0, autoColour: 0, levels: null, curves: null, spots: null,
+  crop: null, crop0: false, angle: 0, rot: 0, ratio: "free", portrait: null, rating: 0, pick: false };
+// rot = quarter turns clockwise (0-3); the "frame" is the photo after turning, which crop, angle and the screen work in.
+// curves = { rgb, r, g, b: [[x, y], …] } or null; spots = [{ x, y, r, dx, dy }] in scan pixels; angle = straighten, degrees;
+// crop0 = the framing you chose before straightening trimmed it (false: same as crop); rating 0-5 stars
+// autoLv = the Auto balance levels worked out for this photo, blended in by autoLight / autoColour (0-100);
+// levels null = untouched (your own levels, applied after); crop = {x,y,w,h} as fractions of the frame; portrait null = follow the photo
+const FMT = {
+  sharpen: v => (v > 0 ? "+" : "") + v, clean: v => v + "%", autoLight: v => v + "%", autoColour: v => v + "%",
+  highlights: v => (v > 0 ? "+" : "") + v, shadows: v => (v > 0 ? "+" : "") + v, fade: v => v, angle: v => (v > 0 ? "+" : "") + (+v).toFixed(1) + "°",
+  exposure: v => (v > 0 ? "+" : "") + (v / 100).toFixed(2) + " EV",
+  contrast: v => (v > 0 ? "+" : "") + v, warmth: v => (v > 0 ? "+" : "") + v, tint: v => (v > 0 ? "+" : "") + v, saturation: v => (v > 0 ? "+" : "") + v,
+};
+const $ = s => document.querySelector(s);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const dpr = () => window.devicePixelRatio || 1;
+
+// When running inside the Mac app, file dialogs and saving go through the app (with metadata kept).
+const NATIVE = !!(window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.native);
+const native = (cmd, args = {}) => window.webkit.messageHandlers.native.postMessage({ cmd, ...args });
+const fileURL = path => "fsf://app/__file?p=" + encodeURIComponent(path);
+async function blobOf(p) { if (p.file instanceof Blob) return p.file; const r = await fetch(fileURL(p.file.path)); if (!r.ok) throw new Error("Couldn't read " + p.name); return r.blob(); }
+
+// ---------- Sharpening measurement (runs in the background) ----------
+const workerURL = URL.createObjectURL(new Blob([$("#worker-src").textContent], { type: "text/javascript" }));
+const measureW = new Worker(workerURL);
+let jobSeq = 0; const waits = new Map();
+function call(w, msg, transfer = []) {
+  const job = ++jobSeq; msg.job = job;
+  return new Promise(res => { waits.set(job, res); w.postMessage(msg, transfer); });
+}
+measureW.onmessage = e => { const m = e.data, r = waits.get(m.job); waits.delete(m.job); if (m.type === "error") console.error(m.message); r && r(m); };
+
+// ---------- State ----------
+const photos = [];          // { id, file, name, params, auto: { unsharpen } once measured, thumbEl, saved }
+let sel = -1, nextId = 1, selToken = 0;
+let loadedId = 0;           // which photo is on the graphics card
+let showOrig = false, cropMode = false, exporting = false;
+let imgW = 0, imgH = 0;
+let lastHist = null, lvChan = "rgb";
+const view = { scale: 1, cx: 0, cy: 0, fit: true };
+
+// Short messages fade in over the bottom of the photo and go away by themselves.
+let toastT = 0;
+function status(t, ms) {
+  const el = $("#toast"); clearTimeout(toastT);
+  if (!t) { el.classList.remove("show"); return; }
+  el.textContent = t; el.classList.add("show");
+  if (ms !== 0) toastT = setTimeout(() => el.classList.remove("show"), ms || Math.min(6000, 1800 + t.length * 35));
+}
+let busyLoad = false;
+function busy() { $("#busy").style.display = busyLoad ? "block" : "none"; }
+function storeKey(f) { return "fsf3:" + f.name + ":" + f.size; }
+function loadParams(f) {
+  const pick = o => {
+    const p = { ...DEFAULTS }; for (const k in DEFAULTS) if (o[k] !== undefined) p[k] = o[k];
+    if (o.sharpen === undefined && o.unsharpen) p.sharpen = -o.unsharpen;   // older versions only de-sharpened
+    return p;
+  };
+  try {
+    const s = localStorage.getItem(storeKey(f)); if (s) return pick(JSON.parse(s));
+    const old = localStorage.getItem("fsf2:" + f.name + ":" + f.size);     // earlier version: keep only the framing
+    if (old) { const o = JSON.parse(old); return pick({ crop: o.crop || null, ratio: o.ratio || "free", portrait: o.portrait == null ? null : o.portrait }); }
+  } catch (_) {}
+  return { ...DEFAULTS };
+}
+const saveTimers = new Map();
+function saveParams(p) {   // batched so dragging a slider doesn't write to disk on every move
+  clearTimeout(saveTimers.get(p));
+  saveTimers.set(p, setTimeout(() => { try { localStorage.setItem(storeKey(p.file), JSON.stringify(p.params)); } catch (_) {} }, 250));
+}
+const isReady = p => !!p && loadedId === p.id;
+
+// ---------- GPU renderer ----------
+// The photo lives on the graphics card. The scan clean-up runs there at full resolution in a few milliseconds,
+// and the screen, the histogram, thumbnails and the export are all drawn by the same shader,
+// so what you see at any zoom is exactly what gets exported.
+const GLR = (() => {
+  const cv = $("#viewCanvas");
+  const gl = cv.getContext("webgl2", { antialias: false, alpha: false, premultipliedAlpha: false, preserveDrawingBuffer: true });
+  if (!gl || !gl.getExtension("EXT_color_buffer_float")) { setTimeout(() => status("This Mac's graphics can't run the editor (WebGL2 with float textures needed)"), 0); return null; }
+  const VS = `#version 300 es
+in vec2 p; void main() { gl_Position = vec4(p, 0., 1.); }`;
+  const HEAD = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+out vec4 o;
+uniform sampler2D T; uniform ivec2 S;
+vec4 at(int x, int y) { return texelFetch(T, ivec2(clamp(x, 0, S.x - 1), clamp(y, 0, S.y - 1)), 0); }
+`;
+  // JPEG clean-up: soften small steps at 8x8 block borders where both sides are flat (one direction per pass).
+  const FS_DEBLOCK = HEAD + `uniform float s; uniform ivec2 D; uniform int ycc;
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy);
+  vec3 v = at(q.x, q.y).rgb;
+  int x = D.x == 1 ? q.x : q.y, n = D.x == 1 ? S.x : S.y, m = x & 7, c = -1; float f = 0.;
+  if (m == 6) { c = x + 2; f = 0.1; } else if (m == 7) { c = x + 1; f = 0.32; } else if (m == 0) { c = x; f = -0.32; } else if (m == 1) { c = x - 1; f = -0.1; }
+  if (s > 0. && c >= 8 && c < n - 1) {
+    ivec2 pc = q + D * (c - x);
+    vec3 A = at(pc.x - 2 * D.x, pc.y - 2 * D.y).rgb, B = at(pc.x - D.x, pc.y - D.y).rgb, C = at(pc.x, pc.y).rgb, E = at(pc.x + D.x, pc.y + D.y).rgb;
+    vec3 d = C - B, ok = step(abs(d), vec3(0.045)) * step(abs(B - A), vec3(0.027)) * step(abs(E - C), vec3(0.027));
+    v += ok * d * f * s;
+  }
+  if (ycc == 1) { float Y = dot(v, vec3(0.299, 0.587, 0.114)); v = vec3(Y, v.b - Y, v.r - Y); }
+  o = vec4(v, 1.);
+}`;
+  const FS_BLUR = HEAD + `uniform ivec2 D; uniform vec3 sig; uniform int R;
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy);
+  vec3 k = -0.5 / (sig * sig), acc = vec3(0.), ws = vec3(0.);
+  for (int i = -R; i <= R; i++) { vec3 w = exp(float(i * i) * k); acc += w * at(q.x + D.x * i, q.y + D.y * i).rgb; ws += w; }
+  o = vec4(acc / ws, 1.);
+}`;
+  // Undo the scanner's sharpening. It did  Y' = Y + a(Y - blur Y);  solving for Y by repeating
+  // Y = (Y' + a blur Y) / (1 + a)  takes the halo and crunch back out. Colour speckle is smoothed separately.
+  // Sharpening the other way is an ordinary unsharp mask on brightness only:  Y + sh(Y - blur Y).
+  const FS_COMB = HEAD + `uniform sampler2D Bt; uniform sampler2D Et; uniform float a; uniform float sh; uniform float sc; uniform int first;
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy);
+  vec3 A = texelFetch(T, q, 0).rgb, B = texelFetch(Bt, q, 0).rgb, E = texelFetch(Et, q, 0).rgb;
+  vec3 r;
+  r.x = (A.x + a * B.x) / (1. + a) + sh * (A.x - B.x);
+  r.yz = first == 1 ? A.yz + sc * (B.yz - A.yz) : E.yz;
+  o = vec4(r, 1.);
+}`;
+  const FS_FINAL = HEAD + `
+void main() {
+  vec3 e = texelFetch(T, ivec2(gl_FragCoord.xy), 0).rgb;
+  float R = e.x + e.z, B = e.x + e.y, G = (e.x - 0.299 * R - 0.114 * B) / 0.587;
+  vec3 c = clamp(vec3(R, G, B), 0., 1.);
+  o = vec4(mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c)), 1.);
+}`;
+  // Colour and tone, applied for every screen (or export) pixel.
+  // Dust spots: each spot is filled from a nearby patch of the scan, with a soft edge.
+  const FS_HEAL = HEAD + `uniform int n; uniform vec4 sp[64]; uniform vec2 so[64];
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy); vec2 p = vec2(q) + 0.5;
+  vec3 v = at(q.x, q.y).rgb;
+  for (int i = 0; i < 64; i++) {
+    if (i >= n) break;
+    float r = sp[i].z, d = distance(p, sp[i].xy);
+    if (d < r) { vec2 s = p + so[i]; v = mix(v, at(int(s.x), int(s.y)).rgb, 1. - smoothstep(r * 0.55, r, d)); }
+  }
+  o = vec4(v, 1.);
+}`;
+  // Colour and tone, applied for every screen (or export) pixel.
+  const FS_COL = `#version 300 es
+precision highp float; precision highp int; precision highp sampler2D;
+out vec4 o;
+uniform sampler2D BASE; uniform sampler2D SRC; uniform sampler2D LUT; uniform vec2 isz;
+uniform vec2 org; uniform vec2 stp; uniform vec4 F; uniform vec3 bg;
+uniform int mode; uniform int nearest; uniform vec2 rot; uniform int qt; uniform vec2 fsz; uniform float split; uniform int clipW; uniform int useLut;
+uniform vec3 mul; uniform float con; uniform float sat; uniform float hiA; uniform float shA; uniform float fade;
+uniform vec3 acb; uniform vec3 acw; uniform vec3 ace; uniform vec3 arl;
+uniform vec3 cb; uniform vec3 cw; uniform vec3 ce; uniform vec3 rl;
+vec3 enc(vec3 x) { return mix(12.92 * x, 1.055 * pow(x, vec3(1. / 2.4)) - 0.055, step(vec3(0.0031308), x)); }
+vec3 lvl(vec3 x, vec3 b, vec3 w, vec3 e) { return pow(clamp((x - b) / max(w - b, vec3(1e-4)), 0., 1.), e); }
+vec4 lut(float x) { return textureLod(LUT, vec2(clamp(x, 0., 1.) * (1023. / 1024.) + 0.5 / 1024., 0.5), 0.); }
+void main() {
+  vec2 ip = org + gl_FragCoord.xy * stp, d = ip - 0.5 * fsz;
+  vec2 v = vec2(rot.x * d.x - rot.y * d.y, rot.y * d.x + rot.x * d.y);   // straighten
+  for (int k = 0; k < 3; k++) if (k < qt) v = vec2(v.y, -v.x);           // undo the quarter turns
+  vec2 sp = v + 0.5 * isz;                                                // where this pixel comes from in the scan
+  vec2 uv = sp / isz;
+  ivec2 ii = clamp(ivec2(floor(sp)), ivec2(0), ivec2(isz) - 1);
+  vec3 sm = texture(SRC, uv).rgb, bm = texture(BASE, uv).rgb;   // sampled before any branch (mipmap level needs it)
+  if (ip.x < F.x || ip.y < F.y || ip.x >= F.x + F.z || ip.y >= F.y + F.w || sp.x < 0. || sp.y < 0. || sp.x >= isz.x || sp.y >= isz.y) { o = vec4(bg, 1.); return; }
+  bool px1 = nearest == 1 && rot.y == 0.;
+  if (mode == 1 || (split >= 0. && gl_FragCoord.x < split)) { o = vec4(px1 ? texelFetch(SRC, ii, 0).rgb : sm, 1.); return; }
+  vec3 b0 = px1 ? texelFetch(BASE, ii, 0).rgb : bm;
+  if (mode == 4) { o = vec4(enc(clamp(b0, 0., 1.)), 1.); return; }   // the cleaned scan, untouched: for picking and spot matching
+  vec3 c = max(b0 * mul, 0.);
+  const vec3 LW = vec3(0.2126, 0.7152, 0.0722);
+  float Y = dot(c, LW);
+  if (con != 0. && Y > 1e-7 && Y < 1.) {
+    float L = pow(Y, 1. / 2.2), L2 = clamp(L + con * (2. * L - 1.) * L * (1. - L) * 2., 0., 1.);
+    c *= pow(L2, 2.2) / Y;
+  }
+  if (hiA != 0. || shA != 0.) {   // highlights and shadows: tone-range adjustments on brightness, colour kept
+    float Y2 = dot(c, LW);
+    if (Y2 > 1e-7) {
+      float L = pow(Y2, 1. / 2.2), l = clamp(L, 0., 1.);
+      float L2 = L + shA * 0.15 * 9.48 * l * (1. - l) * (1. - l) * (1. - l) + hiA * 0.17 * smoothstep(0.45, 1.05, L);
+      c *= pow(max(L2, 0.), 2.2) / Y2;
+    }
+  }
+  if (sat != 1.) { float y2 = dot(c, LW); c = max(y2 + (c - y2) * sat, 0.); }
+  c = min(c, vec3(1.5));
+  const float SH = 0.82;
+  c = mix(c, SH + (1. - SH) * (1. - exp(-(c - SH) / (1. - SH))), step(vec3(SH), c));   // soft film-like highlight roll-off
+  vec3 e = enc(c);
+  if (mode == 3) { o = vec4(e, 1.); return; }               // before any levels: what Auto balance measures
+  e = lvl(e, acb, acw, ace);                                  // Auto balance, scaled by its amounts
+  e = lvl(e, vec3(arl.x), vec3(arl.y), vec3(arl.z));
+  if (mode == 2) { o = vec4(e, 1.); return; }               // before your levels: for the histogram
+  e = lvl(e, cb, cw, ce);
+  e = lvl(e, vec3(rl.x), vec3(rl.y), vec3(rl.z));
+  if (useLut == 1) e = vec3(lut(e.r).r, lut(e.g).g, lut(e.b).b);   // curves
+  if (fade > 0.) e = mix(vec3(fade), vec3(1. - 0.25 * fade), clamp(e, 0., 1.));   // matte print: lifted blacks
+  e = clamp(e, 0., 1.);
+  if (clipW == 1) { float mx = max(e.r, max(e.g, e.b)); if (mx >= 254.5 / 255.) e = vec3(1., 0.12, 0.12); else if (mx <= 1.5 / 255.) e = vec3(0.15, 0.45, 1.); }
+  o = vec4(e, 1.);
+}`;
+  function program(fs) {
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+    const pr = gl.createProgram();
+    gl.attachShader(pr, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs));
+    gl.bindAttribLocation(pr, 0, "p"); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    const loc = {};
+    return { pr, u: n => n in loc ? loc[n] : (loc[n] = gl.getUniformLocation(pr, n)) };
+  }
+  const P = { deblock: program(FS_DEBLOCK), blur: program(FS_BLUR), comb: program(FS_COMB), fin: program(FS_FINAL), heal: program(FS_HEAL), col: program(FS_COL) };
+  const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+
+  const levelsFor = (w, h) => Math.floor(Math.log2(Math.max(w, h))) + 1;
+  function texture(w, h, fmt, levels, minF, magF) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, levels, fmt, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, minF); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, magF);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  const fbos = new Map();
+  function fboOf(t) {
+    let f = fbos.get(t);
+    if (!f) { f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); fbos.set(t, f); }
+    return f;
+  }
+  function drop(t) { if (!t) return; const f = fbos.get(t); if (f) { gl.deleteFramebuffer(f); fbos.delete(t); } gl.deleteTexture(t); }
+
+  // Curves become a 1024-entry lookup table on the card (r, g, b in one row), rebuilt only when they change.
+  const lutTex = texture(1024, 1, gl.RGBA16F, 1, gl.LINEAR, gl.LINEAR); let lutKey = "";
+  function setLut(curves) {
+    const k = curves ? JSON.stringify(curves) : ""; if (k === lutKey) return; lutKey = k; if (!curves) return;
+    const f = curveLuts(curves, 1024), d = new Float32Array(4096);
+    for (let i = 0; i < 1024; i++) { d[4 * i] = f[0][i]; d[4 * i + 1] = f[1][i]; d[4 * i + 2] = f[2][i]; d[4 * i + 3] = 1; }
+    gl.bindTexture(gl.TEXTURE_2D, lutTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1024, 1, gl.RGBA, gl.FLOAT, d);
+  }
+  let W = 0, H = 0, src = null, base = null, tmp = [];
+  function setup(w, h) {
+    if (w === W && h === H) return;
+    [src, base, ...tmp].forEach(drop);
+    W = w; H = h;
+    src = texture(w, h, gl.RGBA8, levelsFor(w, h), gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
+    base = texture(w, h, gl.RGBA16F, levelsFor(w, h), gl.LINEAR_MIPMAP_LINEAR, gl.LINEAR);
+    tmp = [0, 1, 2, 3].map(() => texture(w, h, gl.RGBA16F, 1, gl.NEAREST, gl.NEAREST));
+  }
+  function load(img) {   // img: ImageData
+    const max = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    if (img.width > max || img.height > max) throw new Error(`Photo is too large for the graphics card (${img.width}×${img.height})`);
+    setup(img.width, img.height);
+    gl.bindTexture(gl.TEXTURE_2D, src);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, img.data);
+    gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  function run(p, out, texs, set) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fboOf(out)); gl.viewport(0, 0, W, H); gl.useProgram(p.pr);
+    let unit = 0;
+    for (const n in texs) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, texs[n]); gl.uniform1i(p.u(n), unit++); }
+    gl.uniform2i(p.u("S"), W, H);
+    if (set) set(p);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  const DS_SIG = 0.7, DS_AMAX = 2.2;   // must match the measuring model in the worker
+  // Scan clean-up at full resolution. sharpen is the -100..100 slider (left de-sharpens), clean 0-100.
+  function detail(sharpen, clean, spots) {
+    if (!W) return;
+    // De-sharpening works at the scale of the scanner's crunch (a 0.7 px blur), so the grain softens
+    // without the picture's real detail going soft. Clean-up smooths colour speckle (up to a 3 px blur on
+    // colour only, never on brightness) and the JPEG block edges.
+    const a = DS_AMAX * Math.max(0, -sharpen) / 100, sh = 1.6 * Math.max(0, sharpen) / 100, sigY = sh > 0 ? 1.0 : DS_SIG;
+    const c = clean / 100, sc = Math.min(1, 2 * c), sC = 0.6 + 2.4 * c, s = c;
+    const [A, B, C, D] = tmp;
+    run(P.deblock, B, { T: src }, p => { gl.uniform1f(p.u("s"), s); gl.uniform2i(p.u("D"), 1, 0); gl.uniform1i(p.u("ycc"), 0); });
+    run(P.deblock, A, { T: B }, p => { gl.uniform1f(p.u("s"), s); gl.uniform2i(p.u("D"), 0, 1); gl.uniform1i(p.u("ycc"), 1); });
+    let E = A;
+    if (a > 0 || sh > 0 || sc > 0) {
+      const iters = a > 0 ? 3 : 1;
+      for (let it = 0; it < iters; it++) {
+        const [t1, t2] = [B, C, D].filter(t => t !== E);
+        const sig = p => { gl.uniform3f(p.u("sig"), sigY, sC, sC); gl.uniform1i(p.u("R"), it === 0 && sc > 0 ? Math.ceil(3 * sC) : 3); };   // later passes only need the luma blur
+        run(P.blur, t1, { T: E }, p => { gl.uniform2i(p.u("D"), 1, 0); sig(p); });
+        run(P.blur, t2, { T: t1 }, p => { gl.uniform2i(p.u("D"), 0, 1); sig(p); });
+        run(P.comb, t1, { T: A, Bt: t2, Et: E }, p => { gl.uniform1f(p.u("a"), a); gl.uniform1f(p.u("sh"), sh); gl.uniform1f(p.u("sc"), sc); gl.uniform1i(p.u("first"), it === 0 ? 1 : 0); });
+        E = t1;
+      }
+    }
+    const ns = Math.min(64, spots ? spots.length : 0);
+    if (ns) {
+      const T = tmp.find(t => t !== E), a4 = new Float32Array(256), a2 = new Float32Array(128);
+      for (let i = 0; i < ns; i++) { const q = spots[i]; a4.set([q.x, q.y, q.r, 0], 4 * i); a2.set([q.dx, q.dy], 2 * i); }
+      run(P.fin, T, { T: E });
+      run(P.heal, base, { T }, p => { gl.uniform1i(p.u("n"), ns); gl.uniform4fv(p.u("sp"), a4); gl.uniform2fv(p.u("so"), a2); });
+    } else run(P.fin, base, { T: E });
+    gl.bindTexture(gl.TEXTURE_2D, base); gl.generateMipmap(gl.TEXTURE_2D);
+  }
+  const lvE = t => Math.log(0.5) / Math.log(clamp(t, 0.03, 0.97));
+  // o: { fb, w, h, org:[x,y], stp:[dx,dy], F:{x,y,w,h}, mode: 0 edit | 1 original | 2 before your levels | 3 before any levels | 4 cleaned scan only, nearest, params, split, clip }
+  function draw(o) {
+    const p = P.col, q = o.params;
+    setLut(q.curves);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb || null); gl.viewport(0, 0, o.w, o.h);
+    gl.useProgram(p.pr);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, lutTex); gl.uniform1i(p.u("LUT"), 2); gl.uniform1i(p.u("useLut"), q.curves ? 1 : 0);
+    const ang = (q.angle || 0) * Math.PI / 180;
+    gl.uniform2f(p.u("rot"), Math.cos(ang), Math.sin(ang));
+    const qt = ((q.rot || 0) % 4 + 4) % 4; gl.uniform1i(p.u("qt"), qt); gl.uniform2f(p.u("fsz"), qt & 1 ? H : W, qt & 1 ? W : H);
+    gl.uniform1f(p.u("split"), o.split == null ? -1 : o.split); gl.uniform1i(p.u("clipW"), o.clip ? 1 : 0);
+    gl.uniform1f(p.u("hiA"), (q.highlights || 0) / 100); gl.uniform1f(p.u("shA"), (q.shadows || 0) / 100); gl.uniform1f(p.u("fade"), (q.fade || 0) / 100 * 0.15);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, base); gl.uniform1i(p.u("BASE"), 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, src); gl.uniform1i(p.u("SRC"), 1);
+    gl.uniform2f(p.u("isz"), W, H); gl.uniform2f(p.u("org"), o.org[0], o.org[1]); gl.uniform2f(p.u("stp"), o.stp[0], o.stp[1]);
+    gl.uniform4f(p.u("F"), o.F.x, o.F.y, o.F.w, o.F.h); gl.uniform3f(p.u("bg"), 24 / 255, 24 / 255, 24 / 255);
+    gl.uniform1i(p.u("mode"), o.mode || 0); gl.uniform1i(p.u("nearest"), o.nearest ? 1 : 0);
+    const warm = q.warmth / 100, tint = q.tint / 100, ex = Math.pow(2, q.exposure / 100);
+    gl.uniform3f(p.u("mul"), Math.pow(2, warm * 0.22) * ex, Math.pow(2, -tint * 0.15) * ex, Math.pow(2, -warm * 0.22) * ex);
+    gl.uniform1f(p.u("con"), q.contrast / 100 * 0.9); gl.uniform1f(p.u("sat"), 1 + q.saturation / 100);
+    const L = q.levels || LV_ID();
+    gl.uniform3f(p.u("cb"), L.r[0], L.g[0], L.b[0]); gl.uniform3f(p.u("cw"), L.r[2], L.g[2], L.b[2]);
+    gl.uniform3f(p.u("ce"), lvE(L.r[1]), lvE(L.g[1]), lvE(L.b[1])); gl.uniform3f(p.u("rl"), L.rgb[0], L.rgb[2], lvE(L.rgb[1]));
+    // Auto balance at part strength: black and white points move part of the way, the midtone exponent scales geometrically.
+    const A = q.autoLv || LV_ID(), aC = q.autoLv ? q.autoColour / 100 : 0, aL = q.autoLv ? q.autoLight / 100 : 0;
+    const part = (t, a) => [t[0] * a, 1 + (t[2] - 1) * a, Math.pow(lvE(t[1]), a)];
+    const ar = part(A.r, aC), ag = part(A.g, aC), ab = part(A.b, aC), al = part(A.rgb, aL);
+    gl.uniform3f(p.u("acb"), ar[0], ag[0], ab[0]); gl.uniform3f(p.u("acw"), ar[1], ag[1], ab[1]); gl.uniform3f(p.u("ace"), ar[2], ag[2], ab[2]);
+    gl.uniform3f(p.u("arl"), al[0], al[1], al[2]);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+  function clear() { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, cv.width, cv.height); gl.clearColor(24 / 255, 24 / 255, 24 / 255, 1); gl.clear(gl.COLOR_BUFFER_BIT); }
+  // Renders region R (image pixels) of the current photo at ow×oh and returns the RGBA bytes, top row first.
+  let off = null;
+  function renderRegion(params, R, ow, oh, opts = {}) {
+    if (!off || off.w !== ow || off.h !== oh) { if (off) drop(off.t); off = { w: ow, h: oh, t: texture(ow, oh, gl.RGBA8, 1, gl.NEAREST, gl.NEAREST) }; }
+    const exact = ow === R.w && oh === R.h;
+    draw({ fb: fboOf(off.t), w: ow, h: oh, org: [R.x, R.y], stp: [R.w / ow, R.h / oh], F: { x: R.x, y: R.y, w: R.w, h: R.h },
+      mode: opts.mode || 0, nearest: exact, params });
+    const out = new Uint8Array(ow * oh * 4);
+    gl.readPixels(0, 0, ow, oh, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    if (ow * oh > 4e6) { drop(off.t); off = null; }   // don't keep export-sized buffers around
+    return out;
+  }
+  return { load, detail, draw, clear, renderRegion, size: () => [W, H] };
+})();
+
+function toCanvas(px, w, h) {
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(px.buffer), w, h), 0, 0);
+  return c;
+}
+// The framed photo, rendered at most `long` px on its long edge.
+function renderFramed(p, long, opts) {
+  const f = cropPx(p, imgW, imgH), s = Math.min(1, long / Math.max(f.w, f.h));
+  const w = Math.max(1, Math.round(f.w * s)), h = Math.max(1, Math.round(f.h * s));
+  return { px: GLR.renderRegion(p.params, f, w, h, opts), w, h };
+}
+
+// ---------- Adding files ----------
+function isImage(f) { return /\.(jpe?g|png|tiff?|webp)$/i.test(f.name) || /^image\//.test(f.type); }
+// replace: a new roll takes the place of the one open (its edits stay saved for next time it's opened).
+function addFiles(list, replace) {
+  const files = [...list].filter(isImage).sort((a, b) => (a.webkitRelativePath || a.name).localeCompare(b.webkitRelativePath || b.name, undefined, { numeric: true }));
+  if (!files.length) { status("No photos found there"); return; }
+  if (replace && photos.length) {
+    if (exporting) { status("Wait for the export to finish, then open the next roll"); return; }
+    if (cropMode) setCropMode(false); setTool(null); if (splitOn) toggleSplit();
+    for (const q of photos) { clearTimeout(saveTimers.get(q)); try { localStorage.setItem(storeKey(q.file), JSON.stringify(q.params)); } catch (_) {} }   // save now, not in a moment
+    photos.length = 0; $("#thumbs").innerHTML = ""; $("#thumbs").scrollTop = 0;
+    sel = -1; selToken++; loadedId = 0; imgW = imgH = 0; lastHist = null; filterBy = "0";
+    if (ccWait) { ccWait = null; native("ccCancel"); }
+    GLR && GLR.clear(); drawHist();
+  }
+  for (const f of files) {
+    const p = { id: nextId++, file: f, name: f.name, params: loadParams(f), saved: false };
+    histOf(p);
+    const el = document.createElement("div"); el.className = "thumb";
+    el.innerHTML = `<img alt=""><span class="nm"></span><span class="done" title="Exported"><svg viewBox="0 0 14 14"><path d="M7 10V2.5M4 5.3 7 2.3l3 3M2.5 9v2.5h9V9"/></svg></span><span class="stars"></span><span class="pick" title="Add to the album (P)"><svg viewBox="0 0 10 10"><path d="M1.8 5.2 4 7.4l4.2-4.8"/></svg></span>`;
+    el.querySelector(".nm").textContent = f.name;
+    el.onclick = () => select(photos.indexOf(p));
+    el.oncontextmenu = e => { e.preventDefault(); thumbMenu(p, e); };
+    el.querySelector(".pick").onclick = e => { e.stopPropagation(); togglePick(p); };
+    $("#thumbs").appendChild(el); p.thumbEl = el;
+    photos.push(p); thumbMeta(p);
+  }
+  applyFilter();
+  $("#empty").style.display = "none"; $("#btnExport").disabled = false;
+  if (sel < 0) select(0);
+  makeThumbs();
+}
+let thumbing = false;
+async function makeThumbs() {
+  if (thumbing) return; thumbing = true;
+  for (;;) {   // looks afresh each time, so a roll opened meanwhile is picked up from its start
+    const p = photos.find(q => !q.thumbDone); if (!p) break; p.thumbDone = true;
+    try {
+      const bmp = await createImageBitmap(await blobOf(p));
+      p.thumbEl.querySelector("img").src = thumbFrom(bmp, bmp.width, bmp.height, p.params.crop, p.params.rot);
+      bmp.close();
+    } catch (_) {}
+  }
+  thumbing = false;
+}
+function thumbFrom(srcImg, W, H, crop, rot) {
+  if (rot) {   // turn a smaller copy first, then frame it
+    const k = Math.min(1, 900 / Math.max(W, H)), w = Math.round(W * k), h = Math.round(H * k), t = document.createElement("canvas");
+    t.width = rot & 1 ? h : w; t.height = rot & 1 ? w : h;
+    const x = t.getContext("2d"); x.imageSmoothingQuality = "high"; x.translate(t.width / 2, t.height / 2); x.rotate(rot * Math.PI / 2); x.drawImage(srcImg, -w / 2, -h / 2, w, h);
+    srcImg = t; W = t.width; H = t.height;
+  }
+  const c0 = crop ? { x: crop.x * W, y: crop.y * H, w: crop.w * W, h: crop.h * H } : { x: 0, y: 0, w: W, h: H };
+  const c = document.createElement("canvas"); c.width = 300; c.height = Math.max(1, Math.round(300 * c0.h / c0.w));
+  const cx = c.getContext("2d"); cx.imageSmoothingQuality = "high"; cx.drawImage(srcImg, c0.x, c0.y, c0.w, c0.h, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.8);
+}
+let thumbTimer = 0;
+function scheduleThumb() {
+  clearTimeout(thumbTimer);
+  thumbTimer = setTimeout(() => {
+    const p = photos[sel]; if (!isReady(p) || exporting) return;
+    const r = renderFramed(p, 300, {}); p.thumbEl.querySelector("img").src = toCanvas(r.px, r.w, r.h).toDataURL("image/jpeg", 0.8);
+  }, 500);
+}
+
+async function decode(blob) {
+  const bmp = await createImageBitmap(blob);
+  const c = new OffscreenCanvas(bmp.width, bmp.height), ctx = c.getContext("2d");
+  ctx.drawImage(bmp, 0, 0); bmp.close();
+  return ctx.getImageData(0, 0, c.width, c.height);
+}
+// Puts photo p on the graphics card (with its clean-up applied) and starts measuring its sharpening if needed.
+async function loadPhoto(p) {
+  const img = await decode(await blobOf(p));
+  GLR.load(img); loadedId = p.id; setFrameDims(p);
+  GLR.detail(p.params.sharpen, p.params.clean, p.params.spots); detailDirty = false;
+  if ((p.params.autoLight || p.params.autoColour) && !p.params.autoLv) { p.params.autoLv = autoLevels(p); saveParams(p); const h = histOf(p); h.stack[h.i] = JSON.stringify(p.params); }   // e.g. after "Use these settings for all"
+  if (p.auto === undefined) {
+    p.auto = null;
+    call(measureW, { type: "measure", w: img.width, h: img.height, buf: img.data.buffer }, [img.data.buffer])
+      .then(m => { p.auto = { unsharpen: m.unsharpen == null ? null : m.unsharpen }; if (photos[sel] === p) syncSliders(); });
+  }
+}
+
+// ---------- Selecting a photo ----------
+async function select(i) {
+  if (i < 0 || i >= photos.length || !GLR) return;
+  const token = ++selToken;
+  sel = i; const p = photos[i];
+  photos.forEach((q, j) => q.thumbEl.classList.toggle("sel", j === i));
+  p.thumbEl.scrollIntoView({ block: "nearest" });
+  updateTitle();
+  syncSliders(); updateCropUI(); drawLevelsUI(); drawCurves(); undoButtons(); setTool(null);
+  busyLoad = true; busy();
+  await loadChain;
+  if (token !== selToken) return;
+  try { await (loadChain = loadPhoto(p)); } catch (e) { status(e.message); busyLoad = false; busy(); return; }
+  busyLoad = false; busy();
+  if (token !== selToken) return;
+  fitView(); histWanted = true; drawView();
+  showZoom();
+  syncSliders(); updateCropUI(); aiButtons(); scheduleThumb();
+}
+let loadChain = Promise.resolve();
+
+// ---------- Drawing ----------
+// Every change just asks for a new frame; the graphics card redraws the whole view in a few milliseconds.
+let frameReq = 0, detailDirty = false, histWanted = false, lastHistT = 0, histTimer = 0;
+function requestFrame() { if (!frameReq) frameReq = requestAnimationFrame(frame); }
+function frame() {
+  frameReq = 0;
+  const p = photos[sel];
+  if (!isReady(p) || exporting) return;
+  if (detailDirty) { GLR.detail(p.params.sharpen, p.params.clean, p.params.spots); detailDirty = false; }
+  drawGL();
+  if (histWanted) {
+    clearTimeout(histTimer);
+    if (performance.now() - lastHistT > 70) computeHist(); else histTimer = setTimeout(computeHist, 80);
+  }
+}
+function drawGL() {
+  const cv = sizeCanvas(), p = photos[sel];
+  if (!imgW || !isReady(p)) { GLR && GLR.clear(); return; }
+  const s = view.scale, F = frameRect();
+  GLR.draw({ w: cv.width, h: cv.height, org: [view.cx - cv.width / 2 / s, view.cy + cv.height / 2 / s], stp: [1 / s, -1 / s], F,
+    mode: showOrig ? 1 : 0, nearest: s >= 2, params: p.params, split: splitOn && !cropMode ? splitFrac * cv.width : -1, clip: clipOn });
+}
+function computeHist() {
+  histWanted = false; lastHistT = performance.now();
+  const p = photos[sel]; if (!isReady(p) || exporting) return;
+  const { px } = renderFramed(p, 400, { mode: 2 });
+  const H = new Uint32Array(1024);
+  for (let i = 0; i < px.length; i += 4) {
+    const r = px[i], g = px[i + 1], b = px[i + 2];
+    H[r]++; H[256 + g]++; H[512 + b]++; H[768 + ((0.2126 * r + 0.7152 * g + 0.0722 * b + 0.5) | 0)]++;
+  }
+  lastHist = H; drawHist(); drawCurves();
+}
+function edited(opts = {}) {
+  const p = photos[sel]; if (!p) return;
+  saveParams(p); markSaved(p, false);
+  if (!opts.noHistory) rememberSoon(p);
+  if (opts.detail) detailDirty = true;
+  histWanted = true; requestFrame(); scheduleThumb();
+}
+
+// ---------- View: zoom & pan ----------
+function frameRect() {
+  const p = photos[sel];
+  if (!p || cropMode) return { x: 0, y: 0, w: imgW, h: imgH };
+  return cropPx(p, imgW, imgH);
+}
+function cropPx(p, W, H) {
+  const c = p.params.crop; if (!c) return { x: 0, y: 0, w: W, h: H };
+  const x = Math.round(c.x * W), y = Math.round(c.y * H);
+  return { x, y, w: Math.max(1, Math.min(W - x, Math.round(c.w * W))), h: Math.max(1, Math.min(H - y, Math.round(c.h * H))) };
+}
+function sizeCanvas() {
+  const v = $("#view"), cv = $("#viewCanvas"), d = dpr();
+  const w = Math.max(1, Math.round(v.clientWidth * d)), h = Math.max(1, Math.round(v.clientHeight * d));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  return cv;
+}
+function fitScale() { const cv = sizeCanvas(), F = frameRect(), m = 28 * dpr(), mb = (cropMode ? 112 : 28) * dpr(); return Math.min((cv.width - 2 * m) / F.w, (cv.height - m - mb) / F.h); }
+function fitView() { if (!imgW) return; const F = frameRect(); view.scale = fitScale(); view.cx = F.x + F.w / 2; view.cy = F.y + F.h / 2; view.fit = true; }
+function clampView() {
+  const cv = sizeCanvas(), F = frameRect(), s = view.scale;
+  const hw = cv.width / 2 / s, hh = cv.height / 2 / s;
+  view.cx = F.w <= 2 * hw ? F.x + F.w / 2 : clamp(view.cx, F.x + hw, F.x + F.w - hw);
+  view.cy = F.h <= 2 * hh ? F.y + F.h / 2 : clamp(view.cy, F.y + hh, F.y + F.h - hh);
+}
+// Zoom to scale ns keeping the image point under screen point (sx, sy) [device px] still.
+function zoomTo(ns, sx, sy) {
+  if (!imgW) return;
+  const cv = sizeCanvas(); if (sx == null) { sx = cv.width / 2; sy = cv.height / 2; }
+  ns = clamp(ns, Math.min(fitScale(), 1) * 0.5, 8);
+  const ix = view.cx + (sx - cv.width / 2) / view.scale, iy = view.cy + (sy - cv.height / 2) / view.scale;
+  view.scale = ns; view.cx = ix - (sx - cv.width / 2) / ns; view.cy = iy - (sy - cv.height / 2) / ns;
+  view.fit = Math.abs(ns - fitScale()) < 1e-3;
+  clampView(); drawView();
+}
+const zoomStep = dir => zoomTo(view.scale * (dir > 0 ? 1.25 : 0.8));
+function toggleFit(sx, sy) { if (view.fit || view.scale < 0.999) zoomTo(1, sx, sy); else { fitView(); drawView(); } }
+
+function drawView() {
+  const cv = sizeCanvas();
+  if (imgW) {
+    const s = view.scale, F = frameRect();
+    $("#zoomPct").textContent = Math.round(s * 100) + "%";
+    $("#view").classList.toggle("pannable", !cropMode && (F.w * s > cv.width + 1 || F.h * s > cv.height + 1));
+  }
+  positionCrop(); positionSplit(); drawTools();
+  requestFrame();
+}
+function screenRectOf(R) {
+  const cv = $("#viewCanvas"), s = view.scale, d = dpr();
+  return { left: (cv.width / 2 + (R.x - view.cx) * s) / d, top: (cv.height / 2 + (R.y - view.cy) * s) / d, width: R.w * s / d, height: R.h * s / d };
+}
+
+(() => {
+  const v = $("#view"), cv = $("#viewCanvas");
+  let pan = null;
+  cv.addEventListener("pointerdown", e => {
+    if (e.button || !imgW || cropMode) return;
+    pan = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy }; cv.setPointerCapture(e.pointerId); v.classList.add("panning");
+  });
+  cv.addEventListener("pointermove", e => {
+    if (!pan) return;
+    const k = dpr() / view.scale;
+    view.cx = pan.cx - (e.clientX - pan.x) * k; view.cy = pan.cy - (e.clientY - pan.y) * k; view.fit = false;
+    clampView(); drawView();
+  });
+  const endPan = () => { if (pan) { pan = null; v.classList.remove("panning"); } };
+  cv.addEventListener("pointerup", endPan); cv.addEventListener("pointercancel", endPan);
+  cv.addEventListener("dblclick", e => { const r = cv.getBoundingClientRect(), d = dpr(); toggleFit((e.clientX - r.left) * d, (e.clientY - r.top) * d); });
+  // Trackpad pinch arrives as ctrl+wheel (Chrome) or gesture events (Safari/WebKit); two-finger scroll pans.
+  v.addEventListener("wheel", e => {
+    if (!imgW) return; e.preventDefault();
+    const r = v.getBoundingClientRect(), d = dpr();
+    if (e.ctrlKey || e.metaKey) zoomTo(view.scale * Math.exp(-e.deltaY * 0.01), (e.clientX - r.left) * d, (e.clientY - r.top) * d);
+    else { const k = d / view.scale * (e.deltaMode === 1 ? 16 : 1); view.cx += e.deltaX * k; view.cy += e.deltaY * k; view.fit = false; clampView(); drawView(); }
+  }, { passive: false });
+  let g0 = 1;
+  v.addEventListener("gesturestart", e => { e.preventDefault(); g0 = view.scale; });
+  v.addEventListener("gesturechange", e => { e.preventDefault(); const r = v.getBoundingClientRect(), d = dpr(); zoomTo(g0 * e.scale, (e.clientX - r.left) * d, (e.clientY - r.top) * d); });
+  v.addEventListener("gestureend", e => e.preventDefault());
+  new ResizeObserver(() => { if (!imgW) return; if (view.fit) fitView(); else clampView(); drawView(); }).observe(v);
+})();
+$("#zIn").onclick = () => zoomStep(1);
+$("#zOut").onclick = () => zoomStep(-1);
+$("#zFit").onclick = () => { fitView(); drawView(); };
+$("#z100").onclick = () => zoomTo(1);
+
+function setOrig(on) {
+  if (showOrig === on) return;
+  showOrig = on;
+  $("#badge").style.display = on ? "block" : "none";
+  drawView();
+}
+
+// ---------- Histogram & levels ----------
+function curLevels(p) { return p && p.params.levels ? p.params.levels : LV_ID(); }
+function drawHist() { drawHistOn($("#hist"), "rgb", false); drawHistOn($("#lvHist"), lvChan, true); }
+function drawHistOn(c, lvChan, cuts) {
+  const d = dpr(), w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d);
+  if (!w || !h) return;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const ctx = c.getContext("2d"); ctx.clearRect(0, 0, w, h);
+  if (!lastHist) return;
+  const H = lastHist, chans = lvChan === "rgb" ? [0, 1, 2] : [{ r: 0, g: 1, b: 2 }[lvChan]];
+  // Scale to the tallest bin, ignoring the end bins (clipped pixels pile up there).
+  let mx = 1; for (const c of chans) for (let i = 2; i < 254; i++) mx = Math.max(mx, H[c * 256 + i]);
+  const cols = ["rgba(255,70,70,0.75)", "rgba(70,230,90,0.75)", "rgba(80,130,255,0.8)"];
+  ctx.globalCompositeOperation = "lighter";
+  for (const ch of chans) {
+    ctx.fillStyle = lvChan === "rgb" ? cols[ch] : cols[ch].replace(/0\.\d+\)$/, "0.95)");
+    ctx.beginPath(); ctx.moveTo(0, h);
+    for (let i = 0; i < 256; i++) ctx.lineTo(i / 255 * w, h - Math.min(1, H[ch * 256 + i] / mx) * (h - 2));
+    ctx.lineTo(w, h); ctx.closePath(); ctx.fill();
+  }
+  ctx.globalCompositeOperation = "source-over";
+  if (lvChan === "rgb") {   // overall brightness as a light outline
+    ctx.strokeStyle = "rgba(235,235,235,0.55)"; ctx.lineWidth = d; ctx.beginPath();
+    let lm = 1; for (let i = 2; i < 254; i++) lm = Math.max(lm, H[768 + i]);
+    for (let i = 0; i < 256; i++) { const y = h - Math.min(1, H[768 + i] / Math.max(mx, lm)) * (h - 2); i ? ctx.lineTo(i / 255 * w, y) : ctx.moveTo(0, y); }
+    ctx.stroke();
+  }
+  // Show where the levels black and white points cut.
+  if (!cuts) return;
+  const lv = curLevels(photos[sel])[lvChan];
+  ctx.fillStyle = "rgba(0,0,0,0.45)";
+  if (lv[0] > 0) ctx.fillRect(0, 0, lv[0] * w, h);
+  if (lv[2] < 1) ctx.fillRect(lv[2] * w, 0, w - lv[2] * w, h);
+}
+function drawLevelsUI() {
+  const lv = curLevels(photos[sel])[lvChan], [b, t, w] = lv, mid = b + (w - b) * t;
+  const hs = document.querySelectorAll(".lv");
+  const pc = v => clamp(v, 0, 1) * 100 + "%";
+  hs[0].style.left = pc(b); hs[1].style.left = pc(mid); hs[2].style.left = pc(w);
+  const gamma = Math.log(t) / Math.log(0.5); // shown the Photoshop / Preview way: above 1 = brighter midtones
+  $("#lvVals").innerHTML = `<span>Black ${Math.round(b * 255)}</span><span>Mid ${gamma.toFixed(2)}</span><span>White ${Math.round(w * 255)}</span>`;
+  document.querySelectorAll("#lvChans button").forEach(x => x.classList.toggle("on", x.dataset.c === lvChan));
+  drawHist();
+}
+(() => {
+  const track = $("#lvTrack");
+  document.querySelectorAll(".lv").forEach(hd => hd.addEventListener("pointerdown", e => {
+    const p = photos[sel]; if (!p) return;
+    e.preventDefault(); hd.setPointerCapture(e.pointerId);
+    const i = +hd.dataset.i;
+    const move = ev => {
+      const r = track.getBoundingClientRect(), x = clamp((ev.clientX - r.left) / r.width, 0, 1);
+      const L = p.params.levels ? JSON.parse(JSON.stringify(p.params.levels)) : LV_ID(), a = L[lvChan];
+      if (i === 0) a[0] = Math.min(x, a[2] - 0.02);
+      else if (i === 2) a[2] = Math.max(x, a[0] + 0.02);
+      else a[1] = clamp((x - a[0]) / (a[2] - a[0]), 0.03, 0.97);
+      p.params.levels = L; drawLevelsUI(); edited();
+    };
+    const up = () => { hd.removeEventListener("pointermove", move); hd.removeEventListener("pointerup", up); };
+    hd.addEventListener("pointermove", move); hd.addEventListener("pointerup", up);
+  }));
+  document.querySelectorAll("#lvChans button").forEach(b => b.onclick = () => { lvChan = b.dataset.c; drawLevelsUI(); });
+  // Double-click a handle to reset just that one.
+  document.querySelectorAll(".lv").forEach(hd => hd.addEventListener("dblclick", () => {
+    const p = photos[sel]; if (!p || !p.params.levels) return;
+    p.params.levels[lvChan][+hd.dataset.i] = [0, 0.5, 1][+hd.dataset.i]; drawLevelsUI(); edited();
+  }));
+})();
+new ResizeObserver(drawHist).observe($("#hist")); new ResizeObserver(drawHist).observe($("#lvHist"));
+
+// ---------- Framing / crop ----------
+const RATIOS = [["free", "Free"], ["orig", "Original"], ["1:1", "1:1"], ["3:2", "3:2"], ["4:3", "4:3"], ["5:4", "5:4"], ["7:5", "7:5"], ["16:9", "16:9"]];
+function frameWH() { return [imgW || 1, imgH || 1]; }
+// imgW × imgH is the frame: the scan on the graphics card, turned by p's quarter turns.
+function setFrameDims(p) { const [w, h] = GLR.size(), odd = (p.params.rot || 0) & 1; imgW = odd ? h : w; imgH = odd ? w : h; }
+// Quarter turn: +1 clockwise, -1 anticlockwise. The framing turns with the photo.
+function rotate(dir) {
+  const p = photos[sel]; if (!isReady(p)) return;
+  const turn = c => !c ? c : dir > 0 ? { x: 1 - c.y - c.h, y: c.x, w: c.h, h: c.w } : { x: c.y, y: 1 - c.x - c.w, w: c.h, h: c.w };
+  p.params.crop = turn(p.params.crop); if (p.params.crop0) p.params.crop0 = turn(p.params.crop0);
+  if (p.params.portrait != null) p.params.portrait = !p.params.portrait;
+  p.params.rot = (((p.params.rot || 0) + (dir > 0 ? 1 : 3)) % 4);
+  setFrameDims(p); fitView(); edited(); drawView(); updateCropUI();
+}
+function isPortrait(p) { const [W, H] = frameWH(); return p.params.portrait == null ? H > W : p.params.portrait; }
+// Target width / height in pixels, or null for freeform.
+function targetAspect(p) {
+  const r = p.params.ratio; if (!r || r === "free") return null;
+  const [W, H] = frameWH();
+  let a = r === "orig" ? Math.max(W, H) / Math.min(W, H) : (([x, y]) => x / y)(r.split(":").map(Number));
+  if (a < 1) a = 1 / a;
+  return isPortrait(p) ? 1 / a : a;
+}
+// c is the framing you chose; if the photo is straightened it is trimmed to stay clear of the empty corners.
+function setCrop(p, c) {
+  p.params.crop = c && (c.w < 0.999 || c.h < 0.999 || c.x > 0.001 || c.y > 0.001) ? c : null;
+  p.params.crop0 = p.params.angle ? p.params.crop : false;
+  fitAngle(p);
+  saveParams(p); markSaved(p, false);
+}
+// Shrinks the chosen framing (about its centre, same shape) until no corner of it falls outside the turned scan.
+function fitAngle(p) {
+  const base = p.params.crop0 === false ? p.params.crop : p.params.crop0;
+  const a = (p.params.angle || 0) * Math.PI / 180;
+  if (!a) { if (p.params.crop0 !== false) { p.params.crop = p.params.crop0; p.params.crop0 = false; } return; }
+  if (p.params.crop0 === false) p.params.crop0 = base;
+  const [W, H] = frameWH(), co = Math.cos(a), si = Math.sin(a), c = base || { x: 0, y: 0, w: 1, h: 1 };
+  let cx = (c.x + c.w / 2) * W, cy = (c.y + c.h / 2) * H; const w = c.w * W, h = c.h * H;
+  const inside = (k, cx, cy) => [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, j]) => {
+    const dx = cx + i * k * w / 2 - W / 2, dy = cy + j * k * h / 2 - H / 2, x = co * dx - si * dy + W / 2, y = si * dx + co * dy + H / 2;
+    return x >= -0.5 && y >= -0.5 && x <= W + 0.5 && y <= H + 0.5;
+  });
+  let k = 1;
+  if (!inside(1, cx, cy)) {
+    if (!inside(0.05, cx, cy)) { cx = W / 2; cy = H / 2; }
+    let lo = 0.05, hi = 1; for (let it = 0; it < 30; it++) { const m = (lo + hi) / 2; if (inside(m, cx, cy)) lo = m; else hi = m; }
+    k = lo;
+  }
+  const nw = w * k, nh = h * k;
+  p.params.crop = { x: (cx - nw / 2) / W, y: (cy - nh / 2) / H, w: nw / W, h: nh / H };
+}
+// Straighten turns the scan about its centre: a point of the (upright) frame comes from this point of the scan, and back.
+function frameToSrc(p, x, y) {
+  const a = (p.params.angle || 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), dx = x - imgW / 2, dy = y - imgH / 2, [W, H] = GLR.size();
+  let vx = co * dx - si * dy, vy = si * dx + co * dy;
+  for (let k = 0; k < (p.params.rot || 0); k++) [vx, vy] = [vy, -vx];
+  return [vx + W / 2, vy + H / 2];
+}
+function srcToFrame(p, x, y) {
+  const a = (p.params.angle || 0) * Math.PI / 180, co = Math.cos(a), si = Math.sin(a), [W, H] = GLR.size();
+  let vx = x - W / 2, vy = y - H / 2;
+  for (let k = 0; k < (p.params.rot || 0); k++) [vx, vy] = [-vy, vx];
+  return [co * vx + si * vy + imgW / 2, -si * vx + co * vy + imgH / 2];
+}
+// Largest frame of the chosen ratio, centred where the current frame is.
+function fitRatio(p) {
+  const A = targetAspect(p); if (!A) return;
+  const [W, H] = frameWH(), c = p.params.crop || { x: 0, y: 0, w: 1, h: 1 };
+  const cx = (c.x + c.w / 2) * W, cy = (c.y + c.h / 2) * H;
+  let w = W, h = w / A; if (h > H) { h = H; w = h * A; }
+  const x = clamp(cx - w / 2, 0, W - w), y = clamp(cy - h / 2, 0, H - h);
+  setCrop(p, { x: x / W, y: y / H, w: w / W, h: h / H });
+}
+// Rectangle from a fixed corner to the pointer, kept to the ratio and inside the frame.
+function rectFrom(ax, ay, qx, qy, A, W, H) {
+  const sx = qx < ax ? -1 : 1, sy = qy < ay ? -1 : 1;
+  let w = Math.abs(qx - ax), h = Math.abs(qy - ay);
+  if (w < 1 && h < 1) return null;
+  if (A) { if (h === 0 || w / h > A) h = w / A; else w = h * A; }
+  const maxW = sx > 0 ? W - ax : ax, maxH = sy > 0 ? H - ay : ay;
+  if (w > maxW) { const f = maxW / w; w *= f; if (A) h *= f; }
+  if (h > maxH) { const f = maxH / h; h *= f; if (A) w *= f; }
+  return { x: sx > 0 ? ax : ax - w, y: sy > 0 ? ay : ay - h, w, h };
+}
+function resizeBox(b, hd, qx, qy, A, W, H) {
+  const L = b.x, T = b.y, R = b.x + b.w, B = b.y + b.h;
+  if (hd.length === 2) return rectFrom(hd.includes("w") ? R : L, hd.includes("n") ? B : T, qx, qy, A, W, H);
+  if (!A) {
+    let { x, y, w, h } = b;
+    if (hd === "n") { y = Math.min(qy, B - 1); h = B - y; } else if (hd === "s") h = Math.max(qy, T + 1) - T;
+    else if (hd === "w") { x = Math.min(qx, R - 1); w = R - x; } else w = Math.max(qx, L + 1) - L;
+    return { x, y, w, h };
+  }
+  if (hd === "e" || hd === "w") {
+    let w = Math.max(1, hd === "e" ? qx - L : R - qx), h = w / A;
+    if (h > H) { h = H; w = h * A; }
+    const maxW = hd === "e" ? W - L : R; if (w > maxW) { w = maxW; h = w / A; }
+    return { x: hd === "e" ? L : R - w, y: clamp(T + b.h / 2 - h / 2, 0, H - h), w, h };
+  }
+  let h = Math.max(1, hd === "s" ? qy - T : B - qy), w = h * A;
+  if (w > W) { w = W; h = w / A; }
+  const maxH = hd === "s" ? H - T : B; if (h > maxH) { h = maxH; w = h * A; }
+  return { x: clamp(L + b.w / 2 - w / 2, 0, W - w), y: hd === "s" ? T : B - h, w, h };
+}
+function positionCrop() {
+  const layer = $("#cropLayer"), p = photos[sel];
+  if (!cropMode || !p || !imgW) { layer.style.display = "none"; return; }
+  const r = screenRectOf({ x: 0, y: 0, w: imgW, h: imgH });
+  Object.assign(layer.style, { display: "block", left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+  const c = p.params.crop || { x: 0, y: 0, w: 1, h: 1 };
+  Object.assign($("#cropRect").style, { left: c.x * 100 + "%", top: c.y * 100 + "%", width: c.w * 100 + "%", height: c.h * 100 + "%" });
+}
+function updateCropUI() {
+  const p = photos[sel];
+  $("#ratioBtn").textContent = (RATIOS.find(r => r[0] === ((p && p.params.ratio) || "free")) || RATIOS[0])[1];
+  const port = p ? isPortrait(p) : false, free = !p || (p.params.ratio || "free") === "free";
+  $("#btnLand").classList.toggle("on", !free && !port); $("#btnPort").classList.toggle("on", !free && port);
+  $("#btnCrop").classList.toggle("on", cropMode); hud();
+  if (!p || !imgW) { $("#cropInfo").textContent = ""; return; }
+  const c = cropPx(p, imgW, imgH);
+  $("#cropInfo").textContent = `${c.w} × ${c.h}`;
+  positionCrop();
+}
+let cropBefore = null;   // the framing when Crop was opened, for Cancel
+function setCropMode(on, cancel) {
+  const p = photos[sel];
+  if (!p || !imgW) return;
+  if (on && !cropMode) { cropBefore = JSON.stringify(["crop", "crop0", "angle", "rot", "ratio", "portrait"].map(k => p.params[k])); if (splitOn) { splitOn = false; } }
+  if (!on && cropMode && cancel && cropBefore) {
+    JSON.parse(cropBefore).forEach((v, i) => p.params[["crop", "crop0", "angle", "rot", "ratio", "portrait"][i]] = v);
+    saveParams(p); syncSliders(); setFrameDims(p);
+  }
+  if (on && !cropMode && !p.params.crop && (p.params.ratio || "free") === "free") p.params.ratio = "orig";   // opens at the photo's own shape
+  const was = cropMode; cropMode = on;
+  if (was !== on) { fitView(); }
+  if (was && !on) edited();   // framing changed: refresh histogram and thumbnail
+  drawView(); updateCropUI();
+}
+$("#ratioBtn").onclick = async e => {
+  const p = photos[sel]; if (!p) return;
+  const r = await popMenu(RATIOS.map(([id, title]) => ({ id, title: id === "orig" ? "Original (as scanned)" : title, checked: (p.params.ratio || "free") === id })), e.currentTarget);
+  if (!r) return;
+  p.params.ratio = r; if (r === "free") saveParams(p); else fitRatio(p); setCropMode(true); updateCropUI();
+};
+$("#cropDone").onclick = () => setCropMode(false);
+$("#rotL").onclick = () => rotate(-1);
+$("#rotR").onclick = () => rotate(1);
+$("#cropCancel").onclick = () => setCropMode(false, true);
+const setOrient = portrait => {
+  const p = photos[sel]; if (!p) return;
+  p.params.portrait = portrait;
+  if ((p.params.ratio || "free") === "free") p.params.ratio = "orig";
+  p.params.crop = null; fitRatio(p); setCropMode(true); updateCropUI();
+};
+$("#btnLand").onclick = () => setOrient(false);
+$("#btnPort").onclick = () => setOrient(true);
+$("#btnCropReset").onclick = () => { const p = photos[sel]; if (!p) return; p.params.ratio = "orig"; p.params.portrait = null; p.params.angle = 0; p.params.rot = 0; setFrameDims(p); setCrop(p, null); syncSliders(); if (!cropMode) fitView(); edited(); drawView(); updateCropUI(); };
+$("#btnCrop").onclick = () => { setTool(null); setCropMode(!cropMode); };
+(() => {
+  const layer = $("#cropLayer");
+  layer.addEventListener("pointerdown", e => {
+    const p = photos[sel]; if (!p || e.button) return;
+    e.preventDefault(); e.stopPropagation(); layer.setPointerCapture(e.pointerId);
+    const r = layer.getBoundingClientRect(), [W, H] = frameWH();
+    const pt = ev => [clamp((ev.clientX - r.left) / r.width, 0, 1) * W, clamp((ev.clientY - r.top) / r.height, 0, 1) * H];
+    const c0 = p.params.crop || { x: 0, y: 0, w: 1, h: 1 }, box = { x: c0.x * W, y: c0.y * H, w: c0.w * W, h: c0.h * H };
+    const hd = e.target.dataset && e.target.dataset.h, [px, py] = pt(e), A = targetAspect(p);
+    const mode = hd ? "resize" : e.target.id === "cropRect" ? "move" : "new";
+    const move = ev => {
+      const [qx, qy] = pt(ev);
+      const nb = mode === "move" ? { ...box, x: clamp(box.x + qx - px, 0, W - box.w), y: clamp(box.y + qy - py, 0, H - box.h) }
+        : mode === "new" ? rectFrom(px, py, qx, qy, A, W, H) : resizeBox(box, hd, qx, qy, A, W, H);
+      if (nb && nb.w >= W * 0.03 && nb.h >= H * 0.03) { p.params.crop = { x: nb.x / W, y: nb.y / H, w: nb.w / W, h: nb.h / H }; positionCrop(); }
+    };
+    const up = () => { layer.removeEventListener("pointermove", move); layer.removeEventListener("pointerup", up); setCrop(p, p.params.crop); updateCropUI(); };
+    layer.addEventListener("pointermove", move); layer.addEventListener("pointerup", up);
+  });
+})();
+
+// ---------- Automatic balance (only when you press a button) ----------
+// Works on each colour channel separately, the way a printer balances a negative:
+//  1. Colour: the darkest and lightest tones should be neutral, so each channel gets its own black and white
+//     point that lines its shadows and highlights up with the others. Strongly coloured light (a sunset, a lamp)
+//     is only partly neutralised so the mood survives. Then near-grey midtones are evened out with a
+//     per-channel midtone, if the photo has enough of them.
+//  2. Light: black and white points for all channels together, and a midtone that brings the overall
+//     brightness to a natural level. In bright, contrasty light (hard sun with deep shade) the dark half is
+//     meant to be dark, so the lift is held back there: otherwise highlights burn out and the shade looks hazy.
+// The result goes into the Levels (RGB, R, G, B), where it can be seen, adjusted or reset.
+const lvMap = (x, a) => Math.pow(clamp((x - a[0]) / Math.max(1e-4, a[2] - a[0]), 0, 1), Math.log(0.5) / Math.log(clamp(a[1], 0.03, 0.97)));
+const tFromE = e => clamp(Math.pow(0.5, 1 / e), 0.03, 0.97);   // levels midtone position for exponent e (output = input^e)
+function autoLevels(p) {
+  const { px } = renderFramed(p, 640, { mode: 3 });           // the photo as edited, before any levels
+  const n = px.length / 4, ch = [new Float32Array(n), new Float32Array(n), new Float32Array(n)];
+  for (let i = 0; i < n; i++) { ch[0][i] = px[4 * i] / 255; ch[1][i] = px[4 * i + 1] / 255; ch[2][i] = px[4 * i + 2] / 255; }
+  const lum = i => 0.2126 * ch[0][i] + 0.7152 * ch[1][i] + 0.0722 * ch[2][i];
+  const pctOf = (a, q) => { const s = Float32Array.from(a).sort(); return s[Math.round(q * (s.length - 1))]; };
+  const L = LV_ID();
+  const C = ["r", "g", "b"];
+  {
+    const Y = new Float32Array(n); for (let i = 0; i < n; i++) Y[i] = lum(i);
+    const yLo = pctOf(Y, 0.005), yHi = pctOf(Y, 0.995);
+    const S = [0, 0, 0], Hc = [0, 0, 0]; let ns = 0, nh = 0, nh2 = 0; const H2 = [0, 0, 0];
+    for (let i = 0; i < n; i++) {
+      if (Y[i] <= yLo) { for (let c = 0; c < 3; c++) S[c] += ch[c][i]; ns++; }
+      if (Y[i] >= yHi) {
+        for (let c = 0; c < 3; c++) H2[c] += ch[c][i]; nh2++;
+        if (Math.max(ch[0][i], ch[1][i], ch[2][i]) < 0.995) { for (let c = 0; c < 3; c++) Hc[c] += ch[c][i]; nh++; }   // skip clipped
+      }
+    }
+    for (let c = 0; c < 3; c++) { S[c] /= Math.max(1, ns); Hc[c] = nh > 20 ? Hc[c] / nh : H2[c] / Math.max(1, nh2); }
+    const sT = (S[0] + S[1] + S[2]) / 3, hT = (Hc[0] + Hc[1] + Hc[2]) / 3;
+    const spread = v => Math.max(...v) - Math.min(...v);
+    const ws = clamp(1 - (spread(S) - 0.08) / 0.15, 0.4, 0.75), wh = clamp(1 - (spread(Hc) - 0.06) / 0.12, 0.25, 1);
+    const maps = [0, 1, 2].map(c => {
+      const st = sT + (S[c] - sT) * (1 - ws), ht = hT + (Hc[c] - hT) * (1 - wh);   // where this channel's shadows / highlights should land
+      if (Hc[c] - S[c] < 0.05 || ht - st < 0.05) return [0, 0.5, 1];
+      const span = (Hc[c] - S[c]) / (ht - st), b = S[c] - st * span;
+      return [clamp(b, -0.015, 0.5), 0.5, clamp(b + span, 0.5, 1.3)];   // lifting a channel in the shadows tints them: allow only a little
+    });
+    // Even out the greys in the midtones.
+    const m = [0, 0, 0]; let nn = 0;
+    for (let i = 0; i < n; i++) {
+      const r = lvMap(ch[0][i], maps[0]), g = lvMap(ch[1][i], maps[1]), b = lvMap(ch[2][i], maps[2]);
+      const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      if (y < 0.15 || y > 0.85 || Math.max(r, g, b) - Math.min(r, g, b) > 0.08) continue;
+      m[0] += r; m[1] += g; m[2] += b; nn++;
+    }
+    if (nn > n * 0.01) {
+      for (let c = 0; c < 3; c++) m[c] /= nn;
+      const gm = Math.cbrt(m[0] * m[1] * m[2]);
+      for (let c = 0; c < 3; c++) maps[c][1] = tFromE(Math.pow(clamp(Math.log(gm) / Math.log(m[c]), 0.85, 1.18), 0.8));
+    }
+    C.forEach((k, c) => L[k] = maps[c]);
+  }
+  {
+    // Brightness on the colour-balanced channels.
+    const v = [0, 1, 2].map(c => { const a = new Float32Array(n), M = L[C[c]]; for (let i = 0; i < n; i++) a[i] = lvMap(ch[c][i], M); return a; });
+    const bk = Math.min(0.14, Math.min(...v.map(a => pctOf(a, 0.001)))) * 0.85;
+    const wt = Math.max(0.7, Math.max(...v.map(a => pctOf(a, 0.999))));
+    const Y = new Float32Array(n);
+    for (let i = 0; i < n; i++) Y[i] = lvMap(0.2126 * v[0][i] + 0.7152 * v[1][i] + 0.0722 * v[2][i], [bk, 0.5, wt]);
+    const med = clamp(pctOf(Y, 0.5), 0.02, 0.98);
+    let bright = 0, hot = 0; for (let i = 0; i < n; i++) { if (Y[i] > 0.75) bright++; if (Y[i] > 0.9) hot++; }
+    bright /= n; hot /= n;                                    // share of the frame in strong light / near white
+    const sun = bright + 3 * hot;                             // small sunlit faces count too
+    let strength = 0.7 * clamp(1 - (sun - 0.05) / 0.25, 0.45, 1);
+    if (med > 0.46) strength *= 0.5;                          // only darken bright photos gently
+    const e = Math.pow(clamp(Math.log(0.46) / Math.log(med), 0.75, 1.35), strength);
+    L.rgb = [bk, tFromE(e), wt];
+    autoLevels.last = { med: +med.toFixed(3), bright: +bright.toFixed(3), hot: +hot.toFixed(3), strength: +strength.toFixed(2) };
+  }
+  return L;
+}
+// Works out Auto balance for p if it hasn't been yet (needs the photo on the graphics card).
+function ensureAuto(p) { if (!p.params.autoLv && isReady(p)) p.params.autoLv = autoLevels(p); return !!p.params.autoLv; }
+// which: "light", "colour" or both. Works the balance out afresh, then uses all of it.
+function autoBalance(which) {
+  const p = photos[sel]; if (!isReady(p)) return;
+  p.params.autoLv = autoLevels(p);
+  if (which !== "colour") p.params.autoLight = 100;
+  if (which !== "light") p.params.autoColour = 100;
+  syncSliders(); edited();
+}
+
+// ---------- Sliders ----------
+const DETAIL_KEYS = new Set(["sharpen", "clean"]);
+function syncSliders() {
+  const p = photos[sel];
+  document.querySelectorAll(".row[data-k]").forEach(row => {
+    const k = row.dataset.k, raw = p ? p.params[k] : DEFAULTS[k];
+    const lab = row.querySelector(".top span:last-child");
+    row.querySelector("input").value = raw; lab.textContent = FMT[k](raw);
+    row.classList.toggle("changed", raw !== DEFAULTS[k]);
+  });
+  // The measured scanner sharpening is offered only when it is worth undoing and isn't in use yet.
+  const h = $("#usHint"), m = p && p.auto ? p.auto.unsharpen : undefined;
+  h.innerHTML = !p || !m || m < 10 || p.params.sharpen === -m ? "" : `Scanner sharpening measured · <a id="usUse">use −${m}</a>`;
+  const u = $("#usUse"); if (u) u.onclick = () => { p.params.sharpen = -m; syncSliders(); edited({ detail: true }); };
+}
+document.querySelectorAll(".row[data-k]").forEach(row => {
+  const k = row.dataset.k, inp = row.querySelector("input"), lab = row.querySelector(".top span:last-child");
+  const set = v => {
+    const p = photos[sel]; if (!p) return;
+    if (v > 0 && (k === "autoLight" || k === "autoColour") && !ensureAuto(p)) return;
+    p.params[k] = v;
+    if (k === "angle") { if (!isReady(p)) return; fitAngle(p); if (!cropMode) setCropMode(true); updateCropUI(); }
+    syncSliders(); edited({ detail: DETAIL_KEYS.has(k) });
+  };
+  inp.addEventListener("input", () => set(+inp.value));
+  inp.addEventListener("dblclick", () => set(DEFAULTS[k]));
+  lab.addEventListener("click", () => set(DEFAULTS[k]));
+  lab.title = "Click to reset";
+});
+syncSliders();
+
+function revert() {
+  const p = photos[sel]; if (!p) return;
+  p.params = { ...DEFAULTS, rating: p.params.rating || 0, pick: !!p.params.pick }; if (isReady(p)) setFrameDims(p); syncSliders(); drawLevelsUI(); drawCurves(); updateCropUI(); if (!cropMode) fitView(); edited({ detail: true });
+  status("Reverted to the original · ⌘Z undoes it");
+}
+$("#btnReset").onclick = revert;
+function applyAll() {
+  const p = photos[sel]; if (!p) return;
+  const { crop, crop0, angle, rot, ratio, portrait, spots, rating, pick, ...look } = p.params; // framing, dust spots and ratings stay per photo
+  for (const q of shownPhotos()) if (q !== p) { q.params = { ...q.params, ...JSON.parse(JSON.stringify(look)), autoLv: null }; saveParams(q); markSaved(q, false); remember(q); }   // Auto balance is worked out per photo
+  const n = shownPhotos().filter(q => q !== p).length;
+  status(`Settings applied to ${n} other photo${n === 1 ? "" : "s"}`);
+}
+
+// ---------- Claude assistant ----------
+// Claude looks at a small copy of the photo as it currently looks and suggests values for this app's own sliders.
+// It never edits pixels: the result is ordinary slider settings you can see, change or undo.
+const AI_SYSTEM = `You help edit scanned 35mm film photos in a small editing app. You see the photo as it looks with the app's current settings, plus those settings and a histogram summary. Reply with new absolute values for the app's sliders.
+
+The photographer wants natural, analogue-looking results: balanced light and colour, nothing that looks digitally processed. Prefer small changes. Keep the mood of the scene: golden-hour warmth, night scenes, fog, deliberate low-key or high-key exposures and film character (grain, slight fade, the stock's colour palette) should survive. If the photo already looks right, return the current values unchanged and say so.
+
+Settings (the app applies them in this order):
+- exposure -150..150: hundredths of a stop.
+- contrast -100..100: gentle S-curve on luminance.
+- highlights -100..100: negative brings detail back into bright areas (skies, white dresses, sunlit skin), positive brightens them.
+- shadows -100..100: positive opens up dark areas (suits, faces in shade), negative deepens them.
+- warmth -100..100: positive is warmer (more amber), negative cooler.
+- tint -100..100: positive is more magenta, negative more green.
+- saturation -100..100.
+- fade 0..100: applied last, lifts the blacks for a soft matte print look; 0 for none. Only use it if the photo suits it.
+- autoLight 0..100 and autoColour 0..100: how much of the app's own Auto balance to use, from 0 (the scan as it is) to 100 (fully corrected). autoColour blends in the Auto balance's per-channel r, g, b levels (colour balance), autoLight its rgb levels (brightness); its values for this photo are given below. Using part of it (often 40-80) is a good way to correct while keeping the film's character; 0 ignores it.
+- levels (your own, applied after Auto balance), on display values 0-255. r, g and b are applied first, one per colour channel; rgb is applied last to all channels. Each has black (input level that becomes black), white (input level that becomes white, above black) and mid as a gamma where 1 is neutral, above 1 brightens that channel's midtones, below 1 darkens them (keep within 0.6-1.6). Per-channel levels are the precise way to fix colour casts, including casts that differ between shadows and highlights (crossover): for example raising the blue channel's black point removes blue from the shadows only, a blue mid above 1 adds blue to the midtones. A channel's black may go slightly below 0 or white slightly above 255 to lift or hold back that channel.
+Typical useful changes are a few points to perhaps 30; exposure rarely needs more than ±60. Untouched levels are black 0, mid 1, white 255.
+
+In "note", say in one or two plain sentences what you changed and why, for the photographer to read.`;
+const LV_SCHEMA = { type: "object", additionalProperties: false, required: ["black", "mid", "white"],
+  properties: { black: { type: "integer" }, mid: { type: "number" }, white: { type: "integer" } } };
+const AI_SCHEMA = {
+  type: "object", additionalProperties: false,
+  required: ["exposure", "contrast", "highlights", "shadows", "warmth", "tint", "saturation", "fade", "autoLight", "autoColour", "levels", "note"],
+  properties: {
+    exposure: { type: "integer" }, contrast: { type: "integer" }, warmth: { type: "integer" }, tint: { type: "integer" }, saturation: { type: "integer" },
+    highlights: { type: "integer" }, shadows: { type: "integer" }, fade: { type: "integer" },
+    autoLight: { type: "integer" }, autoColour: { type: "integer" },
+    levels: { type: "object", additionalProperties: false, required: ["rgb", "r", "g", "b"], properties: { rgb: LV_SCHEMA, r: LV_SCHEMA, g: LV_SCHEMA, b: LV_SCHEMA } },
+    note: { type: "string" },
+  },
+};
+const AI_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+const aiModel = () => { const m = localStorage.getItem("fsf:aiModel"); return AI_MODELS.includes(m) ? m : AI_MODELS[0]; };
+const aiMode = () => localStorage.getItem("fsf:aiMode") === "api" ? "api" : "code";
+let aiBusy = false, ccWait = null;
+
+function histSummary() {
+  if (!lastHist) return "not available";
+  const names = ["red", "green", "blue", "luminance"], lines = [];
+  for (let c = 0; c < 4; c++) {
+    let n = 0, sum = 0; for (let i = 0; i < 256; i++) { n += lastHist[c * 256 + i]; sum += i * lastHist[c * 256 + i]; }
+    if (!n) continue;
+    const pct = q => { let acc = 0; for (let i = 0; i < 256; i++) { acc += lastHist[c * 256 + i]; if (acc >= q * n) return i; } return 255; };
+    const clipLo = lastHist[c * 256] / n * 100, clipHi = lastHist[c * 256 + 255] / n * 100;
+    lines.push(`${names[c]}: mean ${(sum / n).toFixed(0)}, 1% ${pct(0.01)}, 25% ${pct(0.25)}, median ${pct(0.5)}, 75% ${pct(0.75)}, 99% ${pct(0.99)}, clipped black ${clipLo.toFixed(1)}%, clipped white ${clipHi.toFixed(1)}%`);
+  }
+  return lines.join("\n");
+}
+function aiImage(p) {
+  const r = renderFramed(p, 1000, {});
+  return toCanvas(r.px, r.w, r.h).toDataURL("image/jpeg", 0.85).split(",")[1];
+}
+const lvOut = a => ({ black: Math.round(a[0] * 255), mid: +(Math.log(a[1]) / Math.log(0.5)).toFixed(2), white: Math.round(a[2] * 255) });
+const lvAll = L => ({ rgb: lvOut(L.rgb), r: lvOut(L.r), g: lvOut(L.g), b: lvOut(L.b) });
+function aiCurrent(p) {
+  const P = p.params;
+  return { exposure: P.exposure, contrast: P.contrast, highlights: P.highlights || 0, shadows: P.shadows || 0, warmth: P.warmth, tint: P.tint, saturation: P.saturation, fade: P.fade || 0, autoLight: P.autoLight, autoColour: P.autoColour, levels: lvAll(curLevels(p)) };
+}
+function aiApply(p, s) {
+  const n = (v, a, b, d) => Number.isFinite(+v) ? clamp(Math.round(+v), a, b) : d;
+  const P = p.params;
+  P.exposure = n(s.exposure, -150, 150, P.exposure); P.contrast = n(s.contrast, -100, 100, P.contrast);
+  P.warmth = n(s.warmth, -100, 100, P.warmth); P.tint = n(s.tint, -100, 100, P.tint); P.saturation = n(s.saturation, -100, 100, P.saturation);
+  P.highlights = n(s.highlights, -100, 100, P.highlights || 0); P.shadows = n(s.shadows, -100, 100, P.shadows || 0); P.fade = n(s.fade, 0, 100, P.fade || 0);
+  P.autoLight = n(s.autoLight, 0, 100, P.autoLight); P.autoColour = n(s.autoColour, 0, 100, P.autoColour);
+  if ((P.autoLight || P.autoColour) && !ensureAuto(p)) { P.autoLight = 0; P.autoColour = 0; }
+  if (s.levels) {
+    const L = JSON.parse(JSON.stringify(curLevels(p)));
+    const one = (cur, v) => {
+      if (!v) return cur;
+      const b = n(v.black, -64, 254, Math.round(cur[0] * 255)), w = n(v.white, b + 1, 330, Math.round(cur[2] * 255));
+      const g = Number.isFinite(+v.mid) ? clamp(+v.mid, 0.5, 2) : 1;
+      return [b / 255, clamp(Math.pow(0.5, g), 0.03, 0.97), w / 255];
+    };
+    for (const k of ["rgb", "r", "g", "b"]) L[k] = one(L[k], s.levels[k]);
+    P.levels = JSON.stringify(L) === JSON.stringify(LV_ID()) ? null : L;
+  }
+}
+function aiButtons() {
+  const p = photos[sel];
+  const ready = isReady(p);
+  $("#btnAI").disabled = !ready || aiBusy;
+  $("#btnAI").textContent = aiBusy ? "Asking Claude…" : "✦ Suggest Edits";
+  $("#btnAICancel").style.display = ccWait ? "" : "none";
+  $("#btnAIUndo").disabled = !p || !p.aiUndo || aiBusy;
+  $("#aiNote").textContent = ccWait && ccWait.p === p ? ccWait.msg : p && p.aiNote ? p.aiNote : "";
+}
+function aiContext(p) {
+  let autoL = ""; try { autoL = JSON.stringify(lvAll(p.params.autoLv || autoLevels(p))); } catch (_) {}
+  return `Current settings:\n${JSON.stringify(aiCurrent(p))}\n\nThe app's Auto balance for this photo (per-channel, from the histogram), at 100%:\n${autoL}\nIt can over-correct deliberate warm or cool light; use your judgement about how much of it to use.\n\nHistogram of the image as shown, after Auto balance and before your levels (0-255):\n${histSummary()}\n\nSuggest the settings for this photo.`;
+}
+// Apply an answer ({exposure, …, levels, note}) to the photo it was asked for.
+function aiTake(p, s, via) {
+  p.aiUndo = JSON.parse(JSON.stringify(p.params));
+  aiApply(p, s);
+  p.aiNote = (s.note || "").trim();
+  saveParams(p); markSaved(p, false);
+  if (photos[sel] === p) { syncSliders(); drawLevelsUI(); edited(); }
+  remember(p);   // one undo step
+  return `Applied Claude's suggestion${via ? " " + via : ""}${photos[sel] === p ? "" : " to " + p.name} · Undo puts it back`;
+}
+if (window.APP) { document.querySelectorAll(".linkDir").forEach(e => e.textContent = APP.linkDir); document.querySelectorAll(".linkAsk").forEach(e => e.textContent = "\u201c" + APP.ask + "\u201d"); }
+// Claude Code link: no API key. The app writes the request to a folder; the signed-in claude command
+// (or Claude Code in the Claude app, when asked in chat) answers with response.json.
+async function ccSuggest(p) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  const md = `# scan.edit — suggestion request ${id}
+
+Photo: ${p.name}
+Preview of the photo as it currently looks (with the app's current settings, cropped to its framing): preview.jpg in this folder.
+
+## What to do
+${AI_SYSTEM}
+
+## This photo
+${aiContext(p)}
+
+## How to answer
+Look at preview.jpg, then reply with JSON only, matching this schema:
+${JSON.stringify(AI_SCHEMA)}
+
+If you are Claude Code answering from a chat: write that JSON object, with "id": "${id}" added, to response.json in this folder (the same folder as this file). The scan.edit app is watching for it and applies it straight away. Only write response.json; don't change anything else.
+`;
+  const r = await native("ccRequest", { id, image: aiImage(p), request: md, schema: JSON.stringify(AI_SCHEMA),
+    prompt: "Read request.md and preview.jpg in the current folder. Follow request.md and answer with the suggested settings as JSON." });
+  if (r.error) return "Couldn't write the request: " + r.error;
+  ccWait = { p, id, mode: r.mode, t0: Date.now(),
+    msg: r.mode === "cli" ? "Claude Code is looking at the photo…" : "Waiting for Claude Code. In the Claude app's Code tab, say \u201c" + ((window.APP && APP.ask) || "Answer the scan.edit request") + "\u201d. (To make this automatic, sign in the claude command once: see Settings, ⌘,.)" };
+  aiButtons();
+  for (;;) {
+    await new Promise(res => setTimeout(res, 1000));
+    if (!ccWait || ccWait.id !== id) return "";
+    const q = await native("ccPoll", { id });
+    if (q.answer) {
+      ccWait = null;
+      if (q.answer.error) return String(q.answer.error).slice(0, 300);
+      return aiTake(p, q.answer, "from Claude Code");
+    }
+    if (Date.now() - ccWait.t0 > (r.mode === "cli" ? 250e3 : 30 * 60e3)) { ccWait = null; return "No answer from Claude Code, so nothing changed"; }
+  }
+}
+async function aiSuggest() {
+  const p = photos[sel]; if (!isReady(p) || aiBusy) return;
+  if (!NATIVE) { status("The Claude assistant works in the Mac app"); return; }
+  if (aiMode() === "code") {
+    aiBusy = true; aiButtons();
+    let m = ""; try { m = await ccSuggest(p); } catch (e) { m = "Claude Code link failed: " + e.message; }
+    aiBusy = false; aiButtons(); if (m) status(m);
+    return;
+  }
+  const ks = await native("aiKeyStatus");
+  if (!ks.hasKey) { openAIDialog("Add your Anthropic API key first."); return; }
+  aiBusy = true; aiButtons();
+  const model = aiModel(), context = aiContext(p);
+  const fallback = model !== "claude-haiku-5-5";
+  const req = {
+    model, max_tokens: 16000,
+    system: AI_SYSTEM,
+    output_config: { effort: "medium", format: { type: "json_schema", schema: AI_SCHEMA } },
+    messages: [{ role: "user", content: [
+      { type: "image", source: { type: "base64", media_type: "image/jpeg", data: aiImage(p) } },
+      { type: "text", text: context },
+    ] }],
+  };
+  if (fallback) req.fallbacks = "default";
+  let msg = "";
+  try {
+    const r = await native("aiRequest", { body: JSON.stringify(req), beta: fallback ? "server-side-fallback-2026-07-01" : "" });
+    if (r.error === "nokey") { openAIDialog("Add your Anthropic API key first."); }
+    else if (r.error) msg = "Couldn't reach Claude: " + r.error;
+    else {
+      let res = null; try { res = JSON.parse(r.body); } catch (_) {}
+      if (r.status !== 200) msg = r.status === 401 ? "Anthropic didn't accept the API key. Check it in Settings (⌘,)." : r.status === 429 ? "Claude is busy or your usage limit was reached. Try again in a minute." : "Claude returned an error: " + ((res && res.error && res.error.message) || ("HTTP " + r.status));
+      else if (res.stop_reason === "refusal") msg = "Claude declined to suggest edits for this photo.";
+      else {
+        const txt = (res.content || []).filter(b => b.type === "text").map(b => b.text).join("");
+        let s = null; try { s = JSON.parse(txt); } catch (_) {}
+        if (!s) msg = "Claude's reply couldn't be read. Try again.";
+        if (s) msg = aiTake(p, s, res.model && res.model !== model ? `(answered by ${res.model})` : "");
+      }
+    }
+  } catch (e) { msg = "Couldn't reach Claude: " + e.message; }
+  aiBusy = false; aiButtons();
+  if (msg) status(msg);
+}
+$("#btnAI").onclick = aiSuggest;
+$("#btnAICancel").onclick = () => { ccWait = null; native("ccCancel"); aiButtons(); status("Request cancelled"); };
+$("#btnAIUndo").onclick = () => {
+  const p = photos[sel]; if (!p || !p.aiUndo) return;
+  p.params = p.aiUndo; p.aiUndo = null; p.aiNote = "";
+  syncSliders(); drawLevelsUI(); updateCropUI(); edited(); aiButtons();
+  status("Suggestion undone");
+};
+async function openAIDialog(why) {
+  const d = $("#aiDialog");
+  $("#aiKey").value = ""; $("#aiModel").value = aiModel(); $("#aiMode").value = aiMode(); aiModeUI();
+  if (!NATIVE) { $("#aiKeyState").textContent = "The Claude assistant only works in the Mac app."; d.showModal(); return; }
+  const ks = await native("aiKeyStatus");
+  $("#aiKeyState").textContent = (why ? why + " " : "") + (ks.hasKey ? "A key is saved in your Mac's Keychain. Paste a new one to replace it." : "No key saved yet. Get one at console.anthropic.com → API keys.");
+  $("#aiForget").disabled = !ks.hasKey;
+  d.showModal(); if (aiMode() === "api") $("#aiKey").focus();
+}
+function aiModeUI() { const api = $("#aiMode").value === "api"; $("#aiApiInfo").style.display = api ? "" : "none"; $("#aiCodeInfo").style.display = api ? "none" : ""; $("#aiSave").textContent = api ? "Save" : "Done"; $("#aiForget").style.display = api ? "" : "none"; $("#aiClose").style.display = api ? "" : "none"; }
+$("#aiMode").onchange = () => { localStorage.setItem("fsf:aiMode", $("#aiMode").value); aiModeUI(); };
+$("#aiClose").onclick = () => $("#aiDialog").close();
+$("#aiModel").onchange = () => localStorage.setItem("fsf:aiModel", $("#aiModel").value);
+$("#aiSave").onclick = async () => {
+  localStorage.setItem("fsf:aiModel", $("#aiModel").value);
+  localStorage.setItem("fsf:aiMode", $("#aiMode").value);
+  const k = $("#aiMode").value === "api" ? $("#aiKey").value.trim() : "";
+  if (k) { const r = await native("aiSetKey", { key: k }); if (r.error) { $("#aiKeyState").textContent = r.error; return; } }
+  $("#aiKey").value = ""; $("#aiDialog").close(); status(k ? "API key saved in your Keychain" : "Assistant settings saved");
+};
+$("#aiForget").onclick = async () => { await native("aiSetKey", { key: "" }); $("#aiKeyState").textContent = "Key removed."; $("#aiForget").disabled = true; };
+
+// ---------- Saving ----------
+function editName(name) { const i = name.lastIndexOf("."); return (i > 0 ? name.slice(0, i) : name) + "-edit.jpg"; }
+function jpgName(name) { const i = name.lastIndexOf("."); return (i > 0 ? name.slice(0, i) : name) + ".jpg"; }
+function editedDir(p) { const path = p.file && p.file.path; return path ? path.slice(0, path.lastIndexOf("/")) + "/Edited" : null; }
+function markSaved(p, on) { p.saved = on; p.thumbEl.querySelector(".done").classList.toggle("on", on); }
+// Full-resolution render of the framed photo, as a JPEG (the same shader as the screen).
+async function renderToBlob(p, long) {
+  if (!isReady(p)) await (loadChain = loadPhoto(p));
+  else GLR.detail(p.params.sharpen, p.params.clean, p.params.spots);
+  const [sw, sh] = GLR.size(), odd = (p.params.rot || 0) & 1, W = odd ? sh : sw, H = odd ? sw : sh, f = cropPx(p, W, H);
+  const px = GLR.renderRegion(p.params, f, f.w, f.h, {});
+  let c = new OffscreenCanvas(f.w, f.h);
+  c.getContext("2d").putImageData(new ImageData(new Uint8ClampedArray(px.buffer), f.w, f.h), 0, 0);
+  if (long && Math.max(f.w, f.h) > long) {   // smaller copy for sharing: halve in steps, then the last bit, for a clean downscale
+    let w = f.w, h = f.h; const k = long / Math.max(f.w, f.h), tw = Math.round(f.w * k), th = Math.round(f.h * k);
+    while (w / 2 >= tw && h / 2 >= th) { const d = new OffscreenCanvas(Math.round(w / 2), Math.round(h / 2)), x = d.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, d.width, d.height); c = d; w = d.width; h = d.height; }
+    if (w !== tw || h !== th) { const d = new OffscreenCanvas(tw, th), x = d.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, tw, th); c = d; }
+    return c.convertToBlob({ type: "image/jpeg", quality: 0.92 });
+  }
+  return c.convertToBlob({ type: "image/jpeg", quality: 0.95 });
+}
+// After exporting other photos, put the one you're looking at back.
+async function restoreSelected() {
+  const p = photos[sel];
+  if (p && !isReady(p)) { await (loadChain = loadPhoto(p)); }
+  histWanted = true; drawView();
+}
+function download(blob, name) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function b64(blob) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1]); r.onerror = rej; r.readAsDataURL(blob); }); }
+async function nativeSave(p, blob, dir) {
+  const r = await native("save", { dir: dir || null, name: dir ? jpgName(p.name) : editName(p.name), source: p.file.path || null, data: await b64(blob) });
+  if (r && r.error) throw new Error(r.error);
+  return r; // { path } or { cancelled: true }
+}
+// Exports list into each photo's <roll folder>/<folder>, or all into chosenDir. long: largest edge in pixels, or 0 for full size.
+async function exportList(list, folder, long, chosenDir) {
+  if (!list.length || exporting) return;
+  let dir = null, nativeDir = chosenDir || null, done = 0;
+  const outDir = p => { if (chosenDir) return chosenDir; const d = editedDir(p); return d ? d.replace(/\/Edited$/, "/" + folder) : null; };
+  if (NATIVE) {
+    // Photos opened from a folder go to <that folder>/<folder>. Only ask if some came from elsewhere (e.g. dragged in).
+    if (!nativeDir && list.some(p => !outDir(p))) {
+      const r = await native("chooseFolder", { title: "Some photos were dragged in. Choose where to export those." });
+      if (!r || !r.path) return; nativeDir = r.path;
+    }
+  } else if (window.showDirectoryPicker) {
+    try { dir = await window.showDirectoryPicker({ mode: "readwrite", id: "fsf-out" }); }
+    catch (e) { if (e.name === "AbortError") return; }
+  } else if (list.length > 1 && !confirm(`This browser can't save into a folder, so ${list.length} files will be downloaded one by one to your Downloads folder. Continue?`)) return;
+  exporting = true; applyFilter();
+  const btn = $("#btnExport"); btn.classList.add("busy");
+  for (let i = 0; i < list.length; i++) {
+    const p = list[i];
+    btn.style.setProperty("--p", i / list.length);
+    if (list.length > 1) status(`Exporting ${i + 1} of ${list.length}…`, 0);
+    let blob;
+    try { blob = await renderToBlob(p, long); } catch (e) { status("Couldn't process " + p.name + ": " + e.message); continue; }
+    if (NATIVE) { try { await nativeSave(p, blob, outDir(p) || nativeDir); } catch (e) { status("Couldn't save " + p.name + ": " + e.message); continue; } }
+    else if (dir) { const fh = await dir.getFileHandle(editName(p.name), { create: true }); const w = await fh.createWritable(); await w.write(blob); await w.close(); }
+    else { download(blob, editName(p.name)); await new Promise(r => setTimeout(r, 400)); }
+    if (folder === "Edited" && !chosenDir) markSaved(p, true);
+    done++;
+  }
+  btn.classList.remove("busy"); btn.style.setProperty("--p", 0);
+  exporting = false; applyFilter();
+  await restoreSelected();
+  const where = chosenDir ? chosenDir.split("/").pop() : `“${folder}”`;
+  status(NATIVE ? `Exported ${done === list.length ? "" : done + " of "}${list.length} photo${list.length === 1 ? "" : "s"} to ${where}` : `Saved ${done} photo${done === 1 ? "" : "s"}`);
+}
+// One Export sheet: which photos, what size, where. It remembers the size and place for each kind.
+let exWhat = "this";
+function exportListFor(w) { return w === "album" ? albumPhotos() : w === "shown" ? shownPhotos() : photos[sel] ? [photos[sel]] : []; }
+function exUI() {
+  document.querySelectorAll("#exWhat button").forEach(b => {
+    b.classList.toggle("on", b.dataset.v === exWhat);
+    const n = exportListFor(b.dataset.v).length;
+    b.textContent = { this: "This Photo", shown: `All Shown (${n})`, album: `Album (${n})` }[b.dataset.v];
+    b.disabled = !n;
+  });
+  $("#exSize").value = localStorage.getItem("fsf:exSize:" + exWhat) || (exWhat === "album" ? "2048" : "0");
+  $("#exDest").value = localStorage.getItem("fsf:exDest:" + exWhat) || (exWhat === "album" ? "Album" : "Edited");
+  const n = exportListFor(exWhat).length;
+  $("#exGo").textContent = n > 1 ? `Export ${n} Photos` : "Export";
+  $("#exInfo").textContent = "Every edit is applied. Each photo keeps its date and scanner details" + ($("#exDest").value === "choose" ? "." : ", and exporting again replaces the earlier copy.") + " Your original scans are never changed.";
+}
+function openExport(what) {
+  if (!photos.length || exporting) return;
+  exWhat = what || (exWhat === "this" || !exportListFor(exWhat).length ? "this" : exWhat);
+  exUI(); $("#exportDialog").showModal();
+}
+document.querySelectorAll("#exWhat button").forEach(b => b.onclick = () => { exWhat = b.dataset.v; exUI(); });
+$("#exSize").onchange = () => localStorage.setItem("fsf:exSize:" + exWhat, $("#exSize").value);
+$("#exDest").onchange = () => { localStorage.setItem("fsf:exDest:" + exWhat, $("#exDest").value); exUI(); };
+$("#exCancel").onclick = () => $("#exportDialog").close();
+$("#exGo").onclick = async () => {
+  const list = exportListFor(exWhat), size = +$("#exSize").value, dest = $("#exDest").value;
+  $("#exportDialog").close();
+  let chosen = null;
+  if (dest === "choose") {
+    if (NATIVE) { const r = await native("chooseFolder", { title: "Choose where to export" }); if (!r || !r.path) return; chosen = r.path; }
+  }
+  exportList(list, dest === "choose" ? "Edited" : dest, size, chosen);
+};
+$("#btnExport").onclick = () => openExport();
+
+// ---------- Input wiring ----------
+async function nativeOpen(folder) {
+  const r = await native("open", { folder });
+  if (r && r.files && r.files.length) addFiles(r.files, true); // [{ name, size, path }]
+  else if (r && r.files) status("No photos found there");
+}
+function openFiles(folder) { if (NATIVE) nativeOpen(folder); else $(folder ? "#pickFolder" : "#pickFiles").click(); }
+$("#emptyOpen").onclick = () => openFiles(true);
+$("#pickFiles").onchange = e => { addFiles(e.target.files, true); e.target.value = ""; };
+$("#pickFolder").onchange = e => { addFiles(e.target.files, true); e.target.value = ""; };
+window.addEventListener("pointerup", () => { if (showOrig && !spaceDown) setOrig(false); });
+let spaceDown = false;
+// One-key shortcuts. In the Mac app the menus catch most of these first; menu() ignores a repeat within a moment.
+const KEYS = { p: "pick", y: "split", j: "clip", w: "neutral", d: "dust", z: "zoom100", c: "crop",
+  0: "rate0", 1: "rate1", 2: "rate2", 3: "rate3", 4: "rate4", 5: "rate5" };
+window.addEventListener("keydown", e => {
+  if (isTextField(e.target)) return;
+  if (document.querySelector("dialog[open]")) return;
+  const cmd = e.metaKey || e.ctrlKey, k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  if (cmd && (k === "=" || k === "+")) { e.preventDefault(); menu("zoomIn"); }
+  else if (cmd && k === "-") { e.preventDefault(); menu("zoomOut"); }
+  else if (cmd && k === "0") { e.preventDefault(); menu("zoomFit"); }
+  else if (cmd || e.altKey) return;
+  else if (e.code === "Space") { e.preventDefault(); if (!spaceDown) { spaceDown = true; setOrig(true); } }
+  else if (k === "ArrowRight" || k === "ArrowDown") { e.preventDefault(); selectStep(1); }
+  else if (k === "ArrowLeft" || k === "ArrowUp") { e.preventDefault(); selectStep(-1); }
+  else if (k === "[" || k === "]") setSpotSize(spotSize * (k === "]" ? 1.2 : 1 / 1.2));
+  else if (k === "Escape") { if (toolMode) setTool(null); else if (cropMode) setCropMode(false, true); }
+  else if (k === "Enter") { if (cropMode) setCropMode(false); else if (toolMode) setTool(null); }
+  else if (KEYS[k] !== undefined && !e.repeat) menu(KEYS[k]);
+});
+window.addEventListener("keyup", e => { if (e.code === "Space") { spaceDown = false; setOrig(false); } });
+window.addEventListener("dragover", e => { e.preventDefault(); document.body.classList.add("dragover"); });
+window.addEventListener("dragleave", e => { if (!e.relatedTarget) document.body.classList.remove("dragover"); });
+window.addEventListener("drop", e => { e.preventDefault(); document.body.classList.remove("dragover"); addFiles(e.dataTransfer.files, true); });
+
+// ---------- Before / after, clipping ----------
+let splitOn = false, splitFrac = 0.5, clipOn = false;
+function positionSplit() {
+  const b = $("#splitBar"), on = splitOn && !cropMode && imgW && isReady(photos[sel]);
+  b.style.display = on ? "block" : "none"; if (on) b.style.left = splitFrac * $("#view").clientWidth + "px";
+  $("#btnSplit").classList.toggle("on", splitOn);
+}
+function toggleSplit() { splitOn = !splitOn; if (splitOn && cropMode) setCropMode(false); drawView(); }
+function toggleClip() { clipOn = !clipOn; $("#btnClip").classList.toggle("on", clipOn); drawView(); }
+$("#btnSplit").onclick = toggleSplit;
+$("#btnClip").onclick = toggleClip;
+(() => {
+  const b = $("#splitBar");
+  b.addEventListener("pointerdown", e => {
+    e.preventDefault(); b.setPointerCapture(e.pointerId);
+    const move = ev => { const r = $("#view").getBoundingClientRect(); splitFrac = clamp((ev.clientX - r.left) / r.width, 0.02, 0.98); drawView(); };
+    const up = () => { b.removeEventListener("pointermove", move); b.removeEventListener("pointerup", up); };
+    b.addEventListener("pointermove", move); b.addEventListener("pointerup", up);
+  });
+})();
+
+// ---------- Tools on the photo: dust spots and the neutral picker ----------
+let toolMode = null, spotSize = 14, hover = null;
+function setTool(m) {
+  toolMode = m && toolMode !== m && isReady(photos[sel]) ? m : null;
+  if (toolMode && cropMode) setCropMode(false);
+  $("#toolLayer").style.display = toolMode ? "block" : "none";
+  $("#btnSpots").classList.toggle("on", toolMode === "spot"); $("#btnWB").classList.toggle("on", toolMode === "wb");
+  hud(); drawTools();
+}
+function screenToFrame(cx, cy) {
+  const cv = $("#viewCanvas"), r = cv.getBoundingClientRect(), d = dpr();
+  return [view.cx + ((cx - r.left) * d - cv.width / 2) / view.scale, view.cy + ((cy - r.top) * d - cv.height / 2) / view.scale];
+}
+function frameToScreen(x, y) { const cv = $("#viewCanvas"), d = dpr(); return [(cv.width / 2 + (x - view.cx) * view.scale) / d, (cv.height / 2 + (y - view.cy) * view.scale) / d]; }
+function drawTools() {
+  const svg = $("#toolSvg"), p = photos[sel];
+  if (!toolMode || !isReady(p)) { svg.innerHTML = ""; return; }
+  const k = view.scale / dpr(); let h = "";
+  if (toolMode === "spot") {
+    for (const q of p.params.spots || []) {
+      const [x, y] = frameToScreen(...srcToFrame(p, q.x, q.y)), [x2, y2] = frameToScreen(...srcToFrame(p, q.x + q.dx, q.y + q.dy));
+      h += `<line x1="${x}" y1="${y}" x2="${x2}" y2="${y2}" stroke="rgba(255,255,255,.35)" stroke-width="1"/>`;
+      h += `<circle cx="${x2}" cy="${y2}" r="${q.r * k}" fill="none" stroke="rgba(255,255,255,.45)" stroke-dasharray="3 3"/>`;
+      h += `<circle cx="${x}" cy="${y}" r="${q.r * k}" fill="none" stroke="#fff" stroke-width="1.5" style="filter:drop-shadow(0 0 1px #000)"/>`;
+    }
+    if (hover) h += `<circle cx="${hover[0]}" cy="${hover[1]}" r="${Math.max(2, spotSize * k)}" fill="none" stroke="#ffe9a8" stroke-width="1.5" style="filter:drop-shadow(0 0 1px #000)"/>`;
+  }
+  svg.innerHTML = h;
+}
+// The cleaned scan (before any colour or tone) around scan point (x, y), radius R: { get(x, y) → [r, g, b] 0-255 or null }.
+function rawPatch(p, x, y, R) {
+  const [W, H] = GLR.size(), x0 = clamp(Math.floor(x - R), 0, W - 1), y0 = clamp(Math.floor(y - R), 0, H - 1);
+  const x1 = clamp(Math.ceil(x + R), x0 + 1, W), y1 = clamp(Math.ceil(y + R), y0 + 1, H), w = x1 - x0, h = y1 - y0;
+  const px = GLR.renderRegion({ ...p.params, angle: 0, rot: 0 }, { x: x0, y: y0, w, h }, w, h, { mode: 4 });
+  return { get: (qx, qy) => { const i = Math.round(qx) - x0, j = Math.round(qy) - y0; if (i < 0 || j < 0 || i >= w || j >= h) return null; const o = (j * w + i) * 4; return [px[o], px[o + 1], px[o + 2]]; } };
+}
+// Picks the nearby patch whose surroundings match the spot's surroundings best, and that is itself smooth.
+function pickSource(p, x, y, r) {
+  const [W, H] = GLR.size(), P = rawPatch(p, x, y, r * 5.4);
+  const ring = [], core = [];
+  for (let i = 0; i < 40; i++) { const a = i / 40 * 2 * Math.PI; ring.push([Math.cos(a) * r * 1.15, Math.sin(a) * r * 1.15], [Math.cos(a + 0.08) * r * 1.4, Math.sin(a + 0.08) * r * 1.4]); }
+  for (let i = 0; i < 36; i++) { const a = i / 12 * 2 * Math.PI, rr = r * (0.3 + 0.3 * (i % 3)); core.push([Math.cos(a) * rr, Math.sin(a) * rr]); }
+  const diff = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  const T = ring.map(([u, v]) => P.get(x + u, y + v)), ok = T.filter(Boolean);
+  const mT = [0, 1, 2].map(c => ok.reduce((s, q) => s + q[c], 0) / Math.max(1, ok.length));
+  let best = null;
+  for (const dist of [2.2, 3, 3.9]) for (let i = 0; i < 16; i++) {
+    const a = i / 16 * 2 * Math.PI + (dist === 3 ? 0.2 : 0), ox = Math.cos(a) * r * dist, oy = Math.sin(a) * r * dist;
+    if (x + ox - 1.5 * r < 0 || y + oy - 1.5 * r < 0 || x + ox + 1.5 * r > W || y + oy + 1.5 * r > H) continue;
+    let sc = 0, n = 0, bad = false;
+    ring.forEach(([u, v], k) => { const s = P.get(x + ox + u, y + oy + v); if (!s) { bad = true; return; } if (T[k]) { sc += diff(T[k], s); n++; } });
+    core.forEach(([u, v]) => { const s = P.get(x + ox + u, y + oy + v); if (!s) { bad = true; return; } sc += 0.7 * diff(mT, s); n += 0.7; });
+    if (bad || !n) continue;
+    sc = sc / n + dist * 0.6;   // nearer patches are slightly preferred
+    if (!best || sc < best.sc) best = { sc, ox, oy };
+  }
+  if (!best) { const ox = x < W / 2 ? 2.5 * r : -2.5 * r; best = { ox, oy: 0 }; }
+  return [Math.round(best.ox * 10) / 10, Math.round(best.oy * 10) / 10];
+}
+function spotAt(fx, fy) {
+  const p = photos[sel]; if (!isReady(p)) return;
+  const [x, y] = frameToSrc(p, fx, fy);
+  const [SW, SH] = GLR.size(); if (x < 0 || y < 0 || x >= SW || y >= SH) return;
+  const spots = p.params.spots ? p.params.spots.map(q => ({ ...q })) : [];
+  const hit = spots.findIndex(q => Math.hypot(q.x - x, q.y - y) < q.r);
+  if (hit >= 0) spots.splice(hit, 1);
+  else {
+    if (spots.length >= 64) return status("That's the most spots one photo can have (64)");
+    const [dx, dy] = pickSource(p, x, y, spotSize);
+    spots.push({ x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: spotSize, dx, dy });
+  }
+  p.params.spots = spots.length ? spots : null;
+  edited({ detail: true }); drawTools();
+}
+function neutralAt(fx, fy) {
+  const p = photos[sel]; if (!isReady(p)) return;
+  const [x, y] = frameToSrc(p, fx, fy), P = rawPatch(p, x, y, 5), lin = v => { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+  const m = [0, 0, 0]; let n = 0;
+  for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const q = P.get(x + i, y + j); if (q) { for (let c = 0; c < 3; c++) m[c] += lin(q[c]); n++; } }
+  if (!n) return;
+  const [r, g, b] = m.map(v => v / n);
+  if (Math.min(r, g, b) < 0.003) return status("That spot is too dark to judge colour from. Try something lighter");
+  if (Math.max(r, g, b) > 0.985) return status("That spot is blown out to white. Try something a little darker");
+  const w = Math.round(Math.log2(b / r) / 0.44 * 100), t = Math.round(Math.log2(g / Math.sqrt(r * b)) / 0.15 * 100);
+  if (Math.abs(w) > 100 || Math.abs(t) > 100) return status("That spot is strongly coloured (skin, wood, foliage?), not grey. Try a white shirt, a grey wall or a cloud");
+  p.params.warmth = w; p.params.tint = t;
+  syncSliders(); edited(); setTool(null);
+  status(`Warmth ${w > 0 ? "+" : ""}${w}, Tint ${t > 0 ? "+" : ""}${t} from that spot`);
+}
+(() => {
+  const L = $("#toolLayer"); let down = null;
+  L.addEventListener("pointerdown", e => { if (e.button) return; e.preventDefault(); L.setPointerCapture(e.pointerId); down = { x: e.clientX, y: e.clientY, cx: view.cx, cy: view.cy, moved: false }; });
+  L.addEventListener("pointermove", e => {
+    const r = L.getBoundingClientRect(); hover = [e.clientX - r.left, e.clientY - r.top];
+    if (down && (down.moved || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4)) {
+      down.moved = true; const k = dpr() / view.scale;
+      view.cx = down.cx - (e.clientX - down.x) * k; view.cy = down.cy - (e.clientY - down.y) * k; view.fit = false; clampView(); drawView();
+    } else drawTools();
+  });
+  L.addEventListener("pointerleave", () => { hover = null; drawTools(); });
+  L.addEventListener("pointerup", e => {
+    if (!down) return; const moved = down.moved; down = null; if (moved) return;
+    const [fx, fy] = screenToFrame(e.clientX, e.clientY);
+    if (toolMode === "spot") spotAt(fx, fy); else if (toolMode === "wb") neutralAt(fx, fy);
+  });
+})();
+const setSpotSize = v => { spotSize = clamp(Math.round(v), 3, 80); $("#spotSize").value = spotSize; $("#spotSizeLab").textContent = spotSize + " px"; drawTools(); };
+$("#spotSize").addEventListener("input", e => setSpotSize(+e.target.value)); setSpotSize(14);
+$("#btnSpots").onclick = () => setTool("spot");
+$("#btnWB").onclick = () => setTool("wb");
+$("#btnSpotsClear").onclick = () => { const p = photos[sel]; if (!p || !p.params.spots) return; p.params.spots = null; edited({ detail: true }); drawTools(); status("Dust spots cleared · ⌘Z brings them back"); };
+$("#spotDone").onclick = () => setTool(null);
+$("#wbCancel").onclick = () => setTool(null);
+// The floating bar over the photo shows the controls of whichever tool is open; the zoom bar steps aside.
+function hud() {
+  const which = cropMode ? "hudCrop" : toolMode === "spot" ? "hudSpot" : toolMode === "wb" ? "hudWB" : null;
+  document.querySelectorAll(".hudbar").forEach(b => b.classList.toggle("on", b.id === which));
+  $("#hud").style.display = which ? "block" : "none";
+  if (which) $("#zoomBar").classList.remove("show");
+}
+
+// ---------- Curves ----------
+let cvChan = "rgb";
+function curCurves(p) { return p && p.params.curves ? p.params.curves : CV_ID(); }
+function drawCurves() {
+  const c = $("#curve"), d = dpr(), w = Math.round(c.clientWidth * d), h = Math.round(c.clientHeight * d);
+  if (!w || !h) return;
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const x = c.getContext("2d"), m = 6 * d, X = v => m + v * (w - 2 * m), Y = v => h - m - v * (h - 2 * m);
+  x.clearRect(0, 0, w, h);
+  x.strokeStyle = "rgba(255,255,255,.08)"; x.lineWidth = d;
+  for (let i = 1; i < 4; i++) { x.beginPath(); x.moveTo(X(i / 4), Y(0)); x.lineTo(X(i / 4), Y(1)); x.moveTo(X(0), Y(i / 4)); x.lineTo(X(1), Y(i / 4)); x.stroke(); }
+  x.strokeRect(X(0), Y(1), X(1) - X(0), Y(0) - Y(1));
+  if (lastHist) {   // the photo's histogram behind, for reference
+    const ch = { rgb: 3, r: 0, g: 1, b: 2 }[cvChan]; let mx = 1; for (let i = 2; i < 254; i++) mx = Math.max(mx, lastHist[ch * 256 + i]);
+    x.fillStyle = "rgba(255,255,255,.07)"; x.beginPath(); x.moveTo(X(0), Y(0));
+    for (let i = 0; i < 256; i++) x.lineTo(X(i / 255), Y(Math.min(1, lastHist[ch * 256 + i] / mx) * 0.9));
+    x.lineTo(X(1), Y(0)); x.fill();
+  }
+  x.strokeStyle = "rgba(255,255,255,.18)"; x.setLineDash([3 * d, 3 * d]); x.beginPath(); x.moveTo(X(0), Y(0)); x.lineTo(X(1), Y(1)); x.stroke(); x.setLineDash([]);
+  const C = curCurves(photos[sel]), col = { rgb: "#e6e6e6", r: "#ff6a6a", g: "#5fe07a", b: "#6f9bff" };
+  for (const k of ["r", "g", "b", "rgb"]) {   // the other channels faintly, the chosen one bright
+    if (k !== cvChan && JSON.stringify(C[k]) === "[[0,0],[1,1]]") continue;
+    const sm = curveSamples(C[k], 256);
+    x.strokeStyle = col[k]; x.globalAlpha = k === cvChan ? 1 : 0.3; x.lineWidth = (k === cvChan ? 1.6 : 1) * d; x.beginPath();
+    for (let i = 0; i < 256; i++) i ? x.lineTo(X(i / 255), Y(sm[i])) : x.moveTo(X(0), Y(sm[0]));
+    x.stroke();
+  }
+  x.globalAlpha = 1; x.fillStyle = col[cvChan];
+  for (const [px, py] of C[cvChan]) { x.beginPath(); x.arc(X(px), Y(py), 4 * d, 0, 2 * Math.PI); x.fill(); x.strokeStyle = "#111"; x.lineWidth = d; x.stroke(); }
+  document.querySelectorAll("#cvChans button").forEach(b => b.classList.toggle("on", b.dataset.c === cvChan));
+}
+(() => {
+  const c = $("#curve");
+  const norm = e => { const r = c.getBoundingClientRect(), m = 6; return [(e.clientX - r.left - m) / (r.width - 2 * m), 1 - (e.clientY - r.top - m) / (r.height - 2 * m)]; };
+  const store = (p, C) => { p.params.curves = JSON.stringify(C) === JSON.stringify(CV_ID()) ? null : C; drawCurves(); edited(); };
+  c.addEventListener("pointerdown", e => {
+    const p = photos[sel]; if (!p || e.button) return;
+    e.preventDefault(); c.setPointerCapture(e.pointerId);
+    const C = JSON.parse(JSON.stringify(curCurves(p))), r = c.getBoundingClientRect(), [nx, ny] = norm(e);
+    let pts = C[cvChan], i = pts.findIndex(([px, py]) => Math.hypot((px - nx) * r.width, (py - ny) * r.height) < 9);
+    if (i < 0) {   // new point on the line where you clicked
+      const xx = clamp(nx, 0, 1), yy = curveSamples(pts, 1001)[Math.round(xx * 1000)];
+      pts.push([xx, yy]); pts.sort((a, b) => a[0] - b[0]); i = pts.findIndex(q => q[0] === xx && q[1] === yy);
+      store(p, C);
+    }
+    const first = i === 0, last = i === pts.length - 1;
+    const move = ev => {
+      const [mx, my] = norm(ev), out = mx < -0.08 || mx > 1.08 || my < -0.12 || my > 1.12;
+      if (out && !first && !last && pts.length > 2) { if (pts[i]) { pts.splice(i, 1); i = -1; store(p, C); } return; }
+      if (i < 0) return;
+      const lo = first ? 0 : pts[i - 1][0] + 0.01, hi = last ? 1 : pts[i + 1][0] - 0.01;
+      pts[i] = [Math.round(clamp(mx, lo, hi) * 1000) / 1000, Math.round(clamp(my, 0, 1) * 1000) / 1000];
+      if (first && pts.length > 1) pts[i][0] = Math.min(pts[i][0], pts[i + 1][0] - 0.01);
+      store(p, C);
+    };
+    const up = () => { c.removeEventListener("pointermove", move); c.removeEventListener("pointerup", up); };
+    c.addEventListener("pointermove", move); c.addEventListener("pointerup", up);
+  });
+  c.addEventListener("dblclick", e => {
+    const p = photos[sel]; if (!p) return;
+    const C = JSON.parse(JSON.stringify(curCurves(p))), r = c.getBoundingClientRect(), [nx, ny] = norm(e), pts = C[cvChan];
+    const i = pts.findIndex(([px, py]) => Math.hypot((px - nx) * r.width, (py - ny) * r.height) < 9);
+    if (i > 0 && i < pts.length - 1) { pts.splice(i, 1); store(p, C); }
+  });
+  document.querySelectorAll("#cvChans button").forEach(b => b.onclick = () => { cvChan = b.dataset.c; drawCurves(); });
+  new ResizeObserver(drawCurves).observe(c);
+})();
+
+// ---------- Ratings and filter ----------
+let filterBy = "0";   // "0"-"5": at least that many stars; "pick": album picks only
+const isShown = q => filterBy === "pick" ? !!q.params.pick : (q.params.rating || 0) >= +filterBy;
+const shownPhotos = () => photos.filter(isShown);
+const albumPhotos = () => photos.filter(q => q.params.pick);
+function thumbMeta(p) {
+  p.thumbEl.querySelector(".stars").textContent = "★".repeat(p.params.rating || 0);
+  const t = p.thumbEl.querySelector(".pick"); t.classList.toggle("on", !!p.params.pick); t.title = p.params.pick ? "In the album · click or P to take it out" : "Add to the album (P)";
+  p.thumbEl.querySelector(".done").classList.toggle("on", !!p.saved);
+}
+function applyFilter() {
+  for (const q of photos) q.thumbEl.classList.toggle("hide", !isShown(q));
+  const n = shownPhotos().length, a = albumPhotos().length;
+  $("#btnExport").disabled = !photos.length || exporting;
+  $("#btnFilter").textContent = FILTERS.find(f => f[0] === filterBy)[1];
+  $("#stripFoot").textContent = !photos.length ? "" : (filterBy === "0" ? `${photos.length} photo${photos.length === 1 ? "" : "s"}` : `${n} of ${photos.length} shown`) + (a ? ` · ${a} in album` : "");
+  updateTitle();
+  if (photos[sel] && !isShown(photos[sel])) { const j = photos.findIndex(isShown); if (j >= 0) select(j); }
+}
+function togglePick(p) {
+  p = p || photos[sel]; if (!p) return;
+  p.params.pick = !p.params.pick; saveParams(p); remember(p); thumbMeta(p); applyFilter();
+  status((p.params.pick ? "Added to the album" : "Taken out of the album") + ` · ${albumPhotos().length} in album`);
+}
+function rate(n) {
+  const p = photos[sel]; if (!p) return;
+  p.params.rating = n; saveParams(p); remember(p); thumbMeta(p); applyFilter();
+  status(n ? "★".repeat(n) : "Rating cleared");
+}
+function selectStep(dir) { let j = sel + dir; while (j >= 0 && j < photos.length && !isShown(photos[j])) j += dir; if (j >= 0 && j < photos.length) select(j); }
+const FILTERS = [["0", "All Photos"], ["1", "★ and Up"], ["2", "★★ and Up"], ["3", "★★★ and Up"], ["4", "★★★★ and Up"], ["5", "★★★★★"], ["pick", "Album"]];
+$("#btnFilter").onclick = async e => {
+  const items = FILTERS.map(([id, title]) => ({ id, title, checked: filterBy === id }));
+  items.splice(6, 0, { sep: true }); items.splice(1, 0, { sep: true });
+  const r = await popMenu(items, e.currentTarget); if (!r) return;
+  filterBy = r; applyFilter();
+};
+
+// ---------- Copy / paste settings ----------
+const GROUPS = [
+  ["light", "Light: exposure, contrast, highlights, shadows, fade", ["exposure", "contrast", "highlights", "shadows", "fade"]],
+  ["colour", "Colour: warmth, tint, saturation", ["warmth", "tint", "saturation"]],
+  ["auto", "Auto light and Auto colour amounts", ["autoLight", "autoColour"]],
+  ["levels", "Levels", ["levels"]],
+  ["curves", "Curves", ["curves"]],
+  ["cleanup", "Clean-up: sharpen and noise", ["sharpen", "clean"]],
+  ["framing", "Framing, rotate and straighten", ["crop", "crop0", "angle", "rot", "ratio", "portrait"]],
+];
+let copied = null;
+function copySettings() {
+  const p = photos[sel]; if (!p) return;
+  copied = { from: p, params: JSON.parse(JSON.stringify(p.params)) };
+  status("Settings copied · ⇧⌘V to paste");
+}
+function pasteOnto(q, keys) {
+  for (const k of keys) q.params[k] = JSON.parse(JSON.stringify(copied.params[k] === undefined ? DEFAULTS[k] : copied.params[k]));
+  if (keys.includes("autoLight") && q !== copied.from) q.params.autoLv = null;   // Auto balance is worked out for each photo
+  if (q === photos[sel] && isReady(q)) { if (q.params.autoLight || q.params.autoColour) ensureAuto(q); }
+  saveParams(q); markSaved(q, false); remember(q);
+}
+function pasteSettings() {
+  if (!copied || !photos[sel]) return;
+  const saved = JSON.parse(localStorage.getItem("fsf:pasteGroups") || "null") || GROUPS.filter(g => g[0] !== "framing").map(g => g[0]);
+  $("#pasteGroups").innerHTML = GROUPS.map(([id, label]) => `<label><input type="checkbox" value="${id}" ${saved.includes(id) ? "checked" : ""}> ${label}</label>`).join("");
+  $("#pasteFrom").textContent = "From " + copied.from.name + ". Choose what to paste:";
+  $("#pasteDialog").showModal();
+}
+function doPaste(targets) {
+  const ids = [...document.querySelectorAll("#pasteGroups input:checked")].map(i => i.value);
+  localStorage.setItem("fsf:pasteGroups", JSON.stringify(ids));
+  const keys = GROUPS.filter(g => ids.includes(g[0])).flatMap(g => g[2]);
+  $("#pasteDialog").close(); if (!keys.length) return;
+  const p = photos[sel];
+  for (const q of targets) pasteOnto(q, keys);
+  if (targets.includes(p)) { if (isReady(p)) setFrameDims(p); syncSliders(); drawLevelsUI(); drawCurves(); updateCropUI(); if (keys.includes("crop") && !cropMode) fitView(); edited({ detail: true, noHistory: true }); drawView(); }
+  status(`Pasted onto ${targets.length === 1 ? targets[0].name : targets.length + " photos"} · ⌘Z undoes it per photo`);
+}
+$("#pasteThis").onclick = () => doPaste([photos[sel]]);
+$("#pasteShown").onclick = () => doPaste(shownPhotos());
+$("#pasteCancel").onclick = () => $("#pasteDialog").close();
+
+// ---------- Side panels: fold, reset and reorder ----------
+// Each <h2> in the adjustments column and what follows it becomes a section: click the title to fold it,
+// hover for its reset (↺) and handle, drag the handle to move it. The histogram stays pinned at the top.
+const RESETS = { light: ["exposure", "contrast", "highlights", "shadows", "fade", "autoLight"], colour: ["warmth", "tint", "saturation", "autoColour"],
+  levels: ["levels"], curves: ["curves"], cleanup: ["sharpen", "clean", "spots"] };
+function resetSection(id) {
+  const p = photos[sel]; if (!p || !RESETS[id]) return;
+  for (const k of RESETS[id]) p.params[k] = JSON.parse(JSON.stringify(DEFAULTS[k]));
+  syncSliders(); drawLevelsUI(); drawCurves(); edited({ detail: id === "cleanup" }); drawTools();
+}
+(() => {
+  const aside = $("aside"), tail = aside.querySelector(".tail"), secs = []; let cur = null;
+  for (const el of [...aside.children]) {
+    if (el === tail || el.id === "histTop") { cur = null; continue; }
+    if (el.tagName === "H2") secs.push(cur = { h: el, body: [] }); else if (cur) cur.body.push(el);
+  }
+  const SVG = { chev: '<svg viewBox="0 0 10 10"><path d="M2 3.5 5 6.5 8 3.5"/></svg>',
+    reset: '<svg viewBox="0 0 12 12"><path d="M2.3 6a3.7 3.7 0 1 0 1.2-2.7"/><path d="M3.2 1.2v2.4h2.4"/></svg>',
+    grip: '<svg viewBox="0 0 12 12"><path d="M2 4h8M2 8h8"/></svg>' };
+  for (const s of secs) {
+    const sec = document.createElement("section"), body = document.createElement("div");
+    sec.className = "panel"; sec.dataset.id = s.h.textContent.trim().toLowerCase().replace(/[^a-z]+/g, "-"); body.className = "pbody";
+    aside.insertBefore(sec, s.h); sec.append(s.h, body); s.body.forEach(e => body.appendChild(e));
+    s.h.insertAdjacentHTML("afterbegin", `<span class="chev">${SVG.chev}</span>`);
+    const hx = document.createElement("span"); hx.className = "hx";
+    if (s.h.dataset.auto) { const b = document.createElement("button"); b.className = "auto"; b.textContent = "Auto"; b.title = s.h.dataset.auto === "light" ? "Automatic brightness for this photo" : "Automatic colour balance for this photo"; b.onclick = e => { e.stopPropagation(); autoBalance(s.h.dataset.auto); }; hx.appendChild(b); }
+    if (s.h.dataset.reset) { const r = document.createElement("span"); r.className = "sreset"; r.title = "Reset " + s.h.textContent.trim(); r.innerHTML = SVG.reset; r.onclick = e => { e.stopPropagation(); resetSection(s.h.dataset.reset); }; hx.appendChild(r); }
+    const g = document.createElement("span"); g.className = "grip"; g.title = "Drag to move this section"; g.innerHTML = SVG.grip; hx.appendChild(g);
+    s.h.appendChild(hx);
+  }
+  const panels = () => [...aside.querySelectorAll(":scope > .panel")];
+  const save = () => localStorage.setItem("fsf:panels2", JSON.stringify({ order: panels().map(x => x.dataset.id), collapsed: panels().filter(x => x.classList.contains("collapsed")).map(x => x.dataset.id) }));
+  try {
+    const st = JSON.parse(localStorage.getItem("fsf:panels2") || "null");
+    if (st) {
+      for (const id of st.order) { const x = aside.querySelector(`:scope > .panel[data-id="${id}"]`); if (x) aside.insertBefore(x, tail); }
+      for (const x of panels()) if (!st.order.includes(x.dataset.id)) aside.insertBefore(x, tail);   // sections added in a later version go at the end
+      for (const x of panels()) x.classList.toggle("collapsed", st.collapsed.includes(x.dataset.id));
+    }
+  } catch (_) {}
+  for (const sec of panels()) {
+    const h = sec.querySelector(":scope > h2"), g = h.querySelector(".grip");
+    h.addEventListener("click", e => {
+      if (e.target.closest(".grip, .qm, .sreset, .auto")) return;
+      if (e.altKey) panels().forEach(x => x.classList.toggle("collapsed", x !== sec));   // ⌥-click: only this one open
+      else sec.classList.toggle("collapsed");
+      save();
+    });
+    g.addEventListener("pointerdown", e => {
+      e.preventDefault(); e.stopPropagation(); g.setPointerCapture(e.pointerId); sec.classList.add("dragging");
+      let scrollT = 0;
+      const move = ev => {
+        const r = aside.getBoundingClientRect();
+        clearInterval(scrollT);
+        if (ev.clientY < r.top + 30 || ev.clientY > r.bottom - 30) scrollT = setInterval(() => { aside.scrollTop += ev.clientY < r.top + 30 ? -12 : 12; }, 16);
+        const after = panels().filter(x => x !== sec).find(x => { const b = x.getBoundingClientRect(); return ev.clientY < b.top + b.height / 2; });
+        if (after) { if (sec.nextElementSibling !== after) aside.insertBefore(sec, after); } else if (tail.previousElementSibling !== sec) aside.insertBefore(sec, tail);
+      };
+      const up = () => { clearInterval(scrollT); sec.classList.remove("dragging"); g.removeEventListener("pointermove", move); g.removeEventListener("pointerup", up); g.removeEventListener("pointercancel", up); save(); };
+      g.addEventListener("pointermove", move); g.addEventListener("pointerup", up); g.addEventListener("pointercancel", up);
+    });
+  }
+})();
+
+// ---------- Explanations behind a ? ----------
+// Every hint under a slider and every note in a section moves into a small ? that shows it on hover,
+// so the panel stays uncluttered. The Shortcuts section keeps its list on show (it is the content), and
+// the measured-sharpening hint stays visible because it changes per photo and has a link.
+(() => {
+  const tip = $("#tip");
+  const qm = html => { const q = document.createElement("i"); q.className = "qm"; q.tabIndex = 0; q.textContent = "?"; q.dataset.tip = html; q.addEventListener("click", e => e.stopPropagation()); return q; };
+  let tipT = 0, tipFor = null;
+  const show = q => {
+    tipFor = q;
+    tip.innerHTML = q.dataset.tip; tip.style.display = "block";
+    const r = q.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8), y = r.bottom + 6;
+    if (y + h > innerHeight - 8) y = r.top - h - 6;
+    tip.style.left = x + "px"; tip.style.top = y + "px";
+  };
+  const hide = () => { clearTimeout(tipT); tipFor = null; tip.style.display = "none"; };
+  document.addEventListener("mouseover", e => {   // after a short pause, like a native tooltip
+    const q = e.target.closest && e.target.closest(".qm");
+    if (!q) return hide();
+    if (q !== tipFor) { hide(); tipFor = q; tipT = setTimeout(() => show(q), 380); }
+  });
+  document.addEventListener("focusin", e => { if (e.target.classList && e.target.classList.contains("qm")) show(e.target); });
+  document.addEventListener("focusout", hide);
+  $("aside").addEventListener("scroll", hide);
+  // Hints under sliders → ? after the slider's name.
+  document.querySelectorAll("aside .row .hint").forEach(h => {
+    const keep = h.querySelector("#usHint");
+    if (keep) h.removeChild(keep);
+    const html = h.innerHTML.trim();
+    if (html) h.closest(".row").querySelector(".top span").appendChild(qm(html));
+    if (keep) { h.innerHTML = ""; h.appendChild(keep); } else h.remove();
+  });
+  // Notes in a section → ? in the section's title.
+  document.querySelectorAll("aside > .panel").forEach(sec => {
+    const notes = [...sec.querySelectorAll(":scope > .pbody > .note")]; if (!notes.length) return;
+    const html = notes.map(n => n.innerHTML.trim()).join("<br><br>"); notes.forEach(n => n.remove());
+    const h = sec.querySelector(":scope > h2"); h.insertBefore(qm(html), h.querySelector(".hx"));
+  });
+})();
+
+// ---------- Undo / redo ----------
+// Every photo keeps its own history of settings (up to 200 steps, for as long as the app is open).
+// A burst of changes, like one slider drag, becomes a single step.
+const HIST_MAX = 200;
+const NAMES = { exposure: "Exposure", contrast: "Contrast", warmth: "Warmth", tint: "Tint", saturation: "Saturation", sharpen: "Sharpen",
+  clean: "Noise", autoLv: "Auto balance", autoLight: "Auto light", autoColour: "Auto colour", levels: "Levels", crop: "Framing", ratio: "Framing", portrait: "Framing",
+  highlights: "Highlights", shadows: "Shadows", fade: "Fade", curves: "Curves", spots: "Dust spots", angle: "Straighten", rot: "Rotate", rating: "Rating", pick: "Album" };
+function histOf(p) { return p.hist || (p.hist = { stack: [JSON.stringify(p.params)], i: 0, timer: 0 }); }
+function remember(p) {
+  const h = histOf(p); clearTimeout(h.timer); h.timer = 0;
+  const s = JSON.stringify(p.params); if (s === h.stack[h.i]) return;
+  h.stack.length = h.i + 1; h.stack.push(s);
+  if (h.stack.length > HIST_MAX) h.stack.shift();
+  h.i = h.stack.length - 1; undoButtons();
+}
+function rememberSoon(p) { const h = histOf(p); clearTimeout(h.timer); h.timer = setTimeout(() => remember(p), 400); undoButtons(); }
+function undoButtons() {}   // undo and redo live in the Edit menu
+function stepHistory(dir) {
+  const p = photos[sel]; if (!p) return;
+  remember(p);   // a change still being made counts as its own step
+  const h = histOf(p), j = h.i + dir; if (j < 0 || j >= h.stack.length) return;
+  const before = p.params; h.i = j; p.params = JSON.parse(h.stack[j]);
+  const changed = [...new Set(Object.keys(NAMES).filter(k => JSON.stringify(before[k]) !== JSON.stringify(p.params[k])).map(k => NAMES[k]))];
+  const framing = changed.includes("Framing") || changed.includes("Straighten") || changed.includes("Rotate");
+  if (isReady(p)) setFrameDims(p);
+  syncSliders(); drawLevelsUI(); drawCurves(); updateCropUI(); thumbMeta(p); applyFilter(); if (framing && !cropMode) fitView();
+  edited({ noHistory: true, detail: before.sharpen !== p.params.sharpen || before.clean !== p.params.clean || JSON.stringify(before.spots) !== JSON.stringify(p.params.spots) });
+  drawView(); aiButtons(); undoButtons();
+  status((dir < 0 ? "Undone: " : "Redone: ") + (changed.join(", ") || "settings"));
+}
+// From the Edit menu (⌘Z, ⇧⌘Z). In a text box they act on the text instead.
+const isTextField = a => !!a && (a.tagName === "TEXTAREA" || (a.tagName === "INPUT" && /^(text|password|search|email|url|number)$/.test(a.type)));
+// Every menu command (the Mac menus, the keyboard and the right-click menu all end up here).
+const lastCmd = {};
+function menu(cmd) {
+  const now = performance.now(); if (now - (lastCmd[cmd] || 0) < 150) return; lastCmd[cmd] = now;
+  if (isTextField(document.activeElement)) { if (cmd === "undo" || cmd === "redo") document.execCommand(cmd); return; }
+  if (document.querySelector("dialog[open]")) return;
+  const p = photos[sel];
+  const A = {
+    undo: () => stepHistory(-1), redo: () => stepHistory(1),
+    copySettings, pasteSettings, applyAll, revert,
+    open: () => openFiles(false), openFolder: () => openFiles(true),
+    export: () => openExport(), exportAlbum: () => openExport("album"),
+    reveal: () => { if (p && p.file.path) native("reveal", { paths: [p.file.path] }); },
+    settings: () => openAIDialog(""), shortcuts: () => $("#keysDialog").showModal(),
+    pick: () => togglePick(), autoBalance: () => autoBalance(),
+    crop: () => { setTool(null); setCropMode(!cropMode); },
+    rotateLeft: () => rotate(-1), rotateRight: () => rotate(1), neutral: () => setTool("wb"), dust: () => setTool("spot"),
+    next: () => selectStep(1), prev: () => selectStep(-1),
+    split: toggleSplit, clip: toggleClip,
+    zoomIn: () => zoomStep(1), zoomOut: () => zoomStep(-1), zoomFit: () => { fitView(); drawView(); showZoom(); }, zoom100: () => { toggleFit(); showZoom(); },
+    toggleStrip: () => layout("noStrip"), toggleInspector: () => layout("noAside"),
+  };
+  if (/^rate[0-5]$/.test(cmd)) return rate(+cmd[4]);
+  if (A[cmd]) A[cmd]();
+}
+if (!NATIVE) window.addEventListener("keydown", e => {   // in a browser there are no menus
+  if (!(e.metaKey || e.ctrlKey)) return;
+  const k = e.key.toLowerCase();
+  const map = e.shiftKey ? { z: "redo", c: "copySettings", v: "pasteSettings", e: "exportAlbum", o: "openFolder", a: "autoBalance" } : { z: "undo", e: "export", o: "open", r: "rotateLeft", ",": "settings", "/": "shortcuts" };
+  if (map[k]) { e.preventDefault(); menu(map[k]); }
+});
+
+// ---------- Window chrome ----------
+function updateTitle() {
+  const p = photos[sel];
+  $("#tName").textContent = p ? p.name : "";
+  const shown = shownPhotos(), i = p ? shown.indexOf(p) : -1;
+  $("#tSub").textContent = p ? (i >= 0 ? `${i + 1} of ${shown.length}` : "") + (p.params.rating ? "  " + "★".repeat(p.params.rating) : "") + (p.params.pick ? "  · Album" : "") : "";
+  if (NATIVE) native("setTitle", { title: p ? p.name : "scan.edit" });
+}
+// Show or hide the filmstrip / adjustments (remembered).
+function layout(cls, on) {
+  document.body.classList.toggle(cls, on);
+  $("#btnStrip").classList.toggle("on", !document.body.classList.contains("noStrip"));
+  $("#btnInspector").classList.toggle("on", !document.body.classList.contains("noAside"));
+  localStorage.setItem("fsf:layout", JSON.stringify({ noStrip: document.body.classList.contains("noStrip"), noAside: document.body.classList.contains("noAside") }));
+  reportDrag();
+}
+try { const L = JSON.parse(localStorage.getItem("fsf:layout") || "{}"); layout("noStrip", !!L.noStrip); layout("noAside", !!L.noAside); } catch (_) { layout("noStrip", false); }
+$("#btnStrip").onclick = () => layout("noStrip");
+$("#btnInspector").onclick = () => layout("noAside");
+// The empty parts of the toolbar move the window; tell the app where the buttons are.
+function reportDrag() {
+  if (!NATIVE) return;
+  const rects = [...document.querySelectorAll("header button")].filter(b => b.offsetParent).map(b => { const r = b.getBoundingClientRect(); return [r.left - 2, r.top - 2, r.width + 4, r.height + 4]; });
+  native("dragRegions", { h: $("header").offsetHeight, rects });
+}
+new ResizeObserver(reportDrag).observe($("header"));
+// While typing or with a sheet open, the one-key menu shortcuts stand aside.
+function reportUI() { if (NATIVE) native("ui", { text: isTextField(document.activeElement), modal: !!document.querySelector("dialog[open]") }); }
+document.addEventListener("focusin", reportUI); document.addEventListener("focusout", () => setTimeout(reportUI, 0));
+new MutationObserver(reportUI).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["open"] });
+$("#keysClose").onclick = () => $("#keysDialog").close();
+// The zoom bar appears when the pointer is near the bottom of the photo, or after zooming.
+let zoomT = 0;
+function showZoom() {
+  if (!imgW || $("#hud").style.display === "block") return;
+  $("#zoomBar").classList.add("show"); clearTimeout(zoomT);
+  zoomT = setTimeout(() => { if (!$("#zoomBar").matches(":hover")) $("#zoomBar").classList.remove("show"); }, 1800);
+}
+$("#view").addEventListener("pointermove", e => { const r = $("#view").getBoundingClientRect(); if (r.bottom - e.clientY < 90) showZoom(); });
+$("#zoomBar").addEventListener("pointerleave", () => { clearTimeout(zoomT); zoomT = setTimeout(() => $("#zoomBar").classList.remove("show"), 900); });
+// A menu at the pointer or under a button: native in the app, a simple list in a browser.
+async function popMenu(items, at) {
+  let x, y;
+  if (at instanceof Element) { const r = at.getBoundingClientRect(); x = r.left; y = r.bottom + 4; } else { x = at.clientX; y = at.clientY; }
+  if (NATIVE) { const r = await native("popupMenu", { items, x, y }); return r && r.id || null; }
+  const flat = []; const walk = (L, pre) => L.forEach(i => i.items ? walk(i.items, i.title + " › ") : !i.sep && !i.header && i.enabled !== false && flat.push([i.id, pre + i.title]));
+  walk(items, "");
+  const ans = prompt(flat.map(([, t], n) => `${n + 1}. ${t}`).join("\n"), ""); const n = parseInt(ans, 10);
+  return n >= 1 && n <= flat.length ? flat[n - 1][0] : null;
+}
+// Right-click a thumbnail.
+async function thumbMenu(p, e) {
+  const i = photos.indexOf(p); if (i !== sel) await select(i);
+  const r = p.params.rating || 0;
+  const id = await popMenu([
+    { id: "export", title: "Export…" }, { id: "reveal", title: "Show in Finder", enabled: !!(NATIVE && p.file.path) },
+    { sep: true },
+    { id: "pick", title: p.params.pick ? "Remove from Album" : "Add to Album", key: "p" },
+    { title: "Rating", items: [0, 1, 2, 3, 4, 5].map(n => ({ id: "rate" + n, title: n ? "★".repeat(n) : "No Rating", checked: r === n, key: String(n) })) },
+    { sep: true },
+    { id: "copySettings", title: "Copy Settings" }, { id: "pasteSettings", title: "Paste Settings…", enabled: !!copied },
+    { id: "applyAll", title: "Apply Settings to All Shown" },
+    { sep: true },
+    { id: "revert", title: "Revert to Original" },
+  ], e);
+  if (id) { lastCmd[id] = 0; menu(id); }
+}
+
+updateCropUI(); drawLevelsUI(); drawCurves(); aiButtons(); undoButtons();
+window.FSF = { addFiles, menu }; // handy for scripting; menu() is called by the app's menus
+reportUI(); applyFilter();
+</script>
+</body>
+</html>

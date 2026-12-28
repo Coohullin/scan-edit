@@ -1,0 +1,15 @@
+# Build output
+app/build/
+dist/
+
+# Private, per-Mac build settings
+app/local.config
+app/local.config.hold
+
+# Working files that aren't part of the app
+versions/
+claude-link/
+run.log
+app-icon.png
+app/icon/*-v1-neutral*
+.DS_Store
