@@ -60,9 +60,7 @@ This builds the app from source and puts it in `~/Applications`. A Mac that buil
 
 The **Assistant** section can ask Claude to suggest slider values for a photo. It suggests settings only and never edits pixels, and you can undo every suggestion in one step. It is entirely optional, and the app works fully without it. There are two ways to connect it, chosen in Settings (⌘,):
 
-- **Claude Code, with your Claude account.** The app writes a small preview of the photo (about 1000 px), its settings and a histogram to `~/Documents/scan.edit/claude-link`.
-  - If the [`claude` command](https://claude.com/claude-code) is installed and signed in, it answers by itself.
-  - Otherwise, ask Claude Code: *"Answer the scan.edit request in ~/Documents/scan.edit/claude-link"*.
+- **Claude Code, with your Claude account.** The app writes a small preview of the photo (about 1000 px), its settings and a histogram to `~/Documents/scan.edit/claude-link`. Then you ask [Claude Code](https://claude.com/claude-code) yourself: *"Answer the scan.edit request in ~/Documents/scan.edit/claude-link"*. The suggestion appears in the app as soon as Claude Code has written it. The app never runs Claude Code for you or uses your Claude account itself.
 - **An Anthropic API key.** It is stored in your macOS Keychain and sent only to `api.anthropic.com`. Anthropic charges you per photo; the cost is shown in Settings.
 
 Nothing else leaves your Mac.

@@ -417,8 +417,8 @@
     </select>
   </div>
   <div id="aiCodeInfo">
-  <p>Each request saves a small preview of the photo (about 1000 px), its settings and histogram in <b class="linkDir">Documents/scan.edit/claude-link</b>. If the <code>claude</code> command in Terminal is signed in, it answers by itself in about half a minute. If not, open Claude Code in the Claude app and say <b class="linkAsk">"Answer the scan.edit request in ~/Documents/scan.edit/claude-link"</b>, and the suggestion appears when it's done.</p>
-  <p>To make it automatic, run <code>claude</code> once in Terminal and sign in with your Claude account (type <code>/login</code> if it asks). That uses your Claude plan, not an API key.</p>
+  <p>Each request saves a small preview of the photo (about 1000 px), its settings and histogram in <b class="linkDir">Documents/scan.edit/claude-link</b>. <span class="autoOnly">If the <code>claude</code> command in Terminal is signed in, it answers by itself in about half a minute. If not, open</span><span class="manualOnly">Then open</span> Claude Code in the Claude app and say <b class="linkAsk">"Answer the scan.edit request in ~/Documents/scan.edit/claude-link"</b>, and the suggestion appears when it's done.</p>
+  <p class="autoOnly">To make it automatic, run <code>claude</code> once in Terminal and sign in with your Claude account (type <code>/login</code> if it asks). That uses your Claude plan, not an API key.</p>
   </div>
   <div id="aiApiInfo">
   <div class="form">
@@ -1623,6 +1623,7 @@ function aiTake(p, s, via) {
   remember(p);   // one undo step
   return `Applied Claude's suggestion${via ? " " + via : ""}${photos[sel] === p ? "" : " to " + p.name} · Undo puts it back`;
 }
+document.querySelectorAll(window.APP && APP.auto ? ".manualOnly" : ".autoOnly").forEach(e => e.remove());
 if (window.APP) { document.querySelectorAll(".linkDir").forEach(e => e.textContent = APP.linkDir); document.querySelectorAll(".linkAsk").forEach(e => e.textContent = "\u201c" + APP.ask + "\u201d"); }
 // Claude Code link: no API key. The app writes the request to a folder; the signed-in claude command
 // (or Claude Code in the Claude app, when asked in chat) answers with response.json.
@@ -1649,7 +1650,7 @@ If you are Claude Code answering from a chat: write that JSON object, with "id":
     prompt: "Read request.md and preview.jpg in the current folder. Follow request.md and answer with the suggested settings as JSON." });
   if (r.error) return "Couldn't write the request: " + r.error;
   ccWait = { p, id, mode: r.mode, t0: Date.now(),
-    msg: r.mode === "cli" ? "Claude Code is looking at the photo…" : "Waiting for Claude Code. In the Claude app's Code tab, say \u201c" + ((window.APP && APP.ask) || "Answer the scan.edit request") + "\u201d. (To make this automatic, sign in the claude command once: see Settings, ⌘,.)" };
+    msg: r.mode === "cli" ? "Claude Code is looking at the photo…" : "Waiting for Claude Code. In the Claude app's Code tab, say \u201c" + ((window.APP && APP.ask) || "Answer the scan.edit request") + "\u201d." + (window.APP && APP.auto ? " (To make this automatic, sign in the claude command once: see Settings, ⌘,.)" : "") };
   aiButtons();
   for (;;) {
     await new Promise(res => setTimeout(res, 1000));

@@ -13,6 +13,10 @@ let imageExtensions: Set<String> = ["jpg", "jpeg", "png", "tif", "tiff", "webp"]
 // Builds made before the app was called scan.edit keep their old Keychain entry and Claude link folder.
 // (Set by build.sh from app/local.config, which isn't shared.)
 let legacyBuild = Bundle.main.object(forInfoDictionaryKey: "ScanEditLegacyPaths") as? Bool == true
+// Running the signed-in `claude` command in the background uses the person's Claude subscription, which Anthropic's
+// terms don't allow shared apps to do. So only private builds (AUTO_CLAUDE_CODE=1 in app/local.config) do it;
+// shared builds leave the request in the folder for the person to ask Claude Code about themselves.
+let autoClaudeCode = Bundle.main.object(forInfoDictionaryKey: "ScanEditAutoClaudeCode") as? Bool == true
 
 // Serves the editor page from the app bundle (fsf://app/...) and photos the user chose (fsf://app/__file?p=...).
 final class SchemeHandler: NSObject, WKURLSchemeHandler {
@@ -332,7 +336,7 @@ enum ClaudeCode {
             try md.write(to: dir.appendingPathComponent("request.md"), atomically: true, encoding: .utf8)
         } catch { return reply(["error": error.localizedDescription]) }
         let folder = dir.path
-        if Claude.mockReply != nil || body["chatOnly"] as? Bool == true { return reply(["mode": "chat", "folder": folder]) }
+        if !autoClaudeCode || Claude.mockReply != nil || body["chatOnly"] as? Bool == true { return reply(["mode": "chat", "folder": folder]) }
         // Is the claude command signed in? (free, no model call)
         _ = run(["auth", "status"], timeout: 15) { _, text in
             guard text.contains("\"loggedIn\": true") else { return reply(["mode": "chat", "folder": folder, "cli": cli() != nil]) }
@@ -375,7 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, 
         let config = WKWebViewConfiguration()
         config.setURLSchemeHandler(scheme, forURLScheme: "fsf")
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "native")
-        let info = "window.APP = { linkDir: \(jsString(ClaudeCode.folder)), ask: \(jsString(ClaudeCode.phrase)), version: \(jsString(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")) };"
+        let info = "window.APP = { auto: \(autoClaudeCode), linkDir: \(jsString(ClaudeCode.folder)), ask: \(jsString(ClaudeCode.phrase)), version: \(jsString(Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")) };"
         config.userContentController.addUserScript(WKUserScript(source: info, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         web = AppWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self

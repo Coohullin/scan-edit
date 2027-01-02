@@ -8,6 +8,7 @@ OUT="$HERE/build/scan.edit.app"
 VERSION="$(cat "$ROOT/VERSION" 2>/dev/null || echo 1.0.0)"
 BUNDLE_ID="app.scanedit"
 LEGACY_PATHS=0
+AUTO_CLAUDE_CODE=0   # private builds only: see main.swift
 [ -f "$HERE/local.config" ] && source "$HERE/local.config"   # optional, per-Mac overrides
 
 if ! xcrun --find swiftc >/dev/null 2>&1; then
@@ -38,6 +39,7 @@ cp "$ROOT/index.html" "$OUT/Contents/Resources/index.html"
 cp "$HERE/AppIcon.icns" "$OUT/Contents/Resources/AppIcon.icns"
 LEGACY_KEY=""
 [ "$LEGACY_PATHS" = "1" ] && LEGACY_KEY="<key>ScanEditLegacyPaths</key><true/>"
+[ "$AUTO_CLAUDE_CODE" = "1" ] && LEGACY_KEY="$LEGACY_KEY<key>ScanEditAutoClaudeCode</key><true/>"
 cat > "$OUT/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
